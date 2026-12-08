@@ -1,4 +1,4 @@
-import type { AudioSource } from '../types';
+import type { AudioSource } from '../types.js';
 
 const CHUNK_SIZE = 4096;
 const DEFAULT_SAMPLE_RATE = 16000;

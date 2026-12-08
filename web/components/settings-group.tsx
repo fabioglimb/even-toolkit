@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 interface SettingsGroupProps {
   label: string;

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 const Table = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (

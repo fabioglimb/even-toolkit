@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 interface SelectOption {
   value: string;

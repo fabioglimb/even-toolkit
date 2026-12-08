@@ -20,8 +20,8 @@
  *   useGlasses({ ..., splash });
  */
 
-import { G2_IMAGE_MAX_W, G2_IMAGE_MAX_H, DISPLAY_W, DISPLAY_H, IMAGE_TILES } from './layout';
-import { encodeTilesBatch } from './png-utils';
+import { G2_IMAGE_MAX_W, G2_IMAGE_MAX_H, DISPLAY_W, DISPLAY_H, IMAGE_TILES } from './layout.js';
+import { encodeTilesBatch } from './png-utils.js';
 
 export interface TilePosition {
   /** X position on the G2 display (0-576). Default: auto from tile index */

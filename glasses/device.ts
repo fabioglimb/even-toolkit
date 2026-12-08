@@ -64,6 +64,16 @@ export async function stopImu(): Promise<boolean> {
   return bridge.imuControl(false);
 }
 
+/**
+ * How the app was opened (SDK 0.0.8+): 'appMenu' (phone) or 'glassesMenu'.
+ * Subscribe early — the host sends it once, right after launch.
+ */
+export function onLaunchSource(callback: (source: 'appMenu' | 'glassesMenu') => void): () => void {
+  const bridge = EvenAppBridge.getInstance() as any;
+  if (typeof bridge.onLaunchSource !== 'function') return () => {};
+  return bridge.onLaunchSource(callback);
+}
+
 export async function getDeviceInfo(): Promise<DeviceInfo | null> {
   const bridge = await getBridge();
   return bridge.getDeviceInfo();

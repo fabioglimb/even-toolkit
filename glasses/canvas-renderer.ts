@@ -1,6 +1,6 @@
-import { DISPLAY_W, DISPLAY_H } from './layout';
-import { canvasToPngBytes } from './png-utils';
-import type { DisplayData, DisplayLine } from './types';
+import { DISPLAY_W, DISPLAY_H } from './layout.js';
+import { canvasToPngBytes } from './png-utils.js';
+import type { DisplayData, DisplayLine } from './types.js';
 
 const FONT_SIZE = 22;
 const LINE_HEIGHT = 28;

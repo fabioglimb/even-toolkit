@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 const dividerVariants = cva('border-t border-border w-full', {
   variants: {

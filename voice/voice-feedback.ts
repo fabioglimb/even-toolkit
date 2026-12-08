@@ -1,6 +1,6 @@
-import type { DisplayData } from '../glasses/types'
-import { line, glassHeader } from '../glasses/types'
-import type { VoiceLayerState, ActionResult } from './types'
+import type { DisplayData } from '../glasses/types.js'
+import { line, glassHeader } from '../glasses/types.js'
+import type { VoiceLayerState, ActionResult } from './types.js'
 
 /** Build a glasses DisplayData for the current voice interaction state. */
 export function buildVoiceFeedbackDisplay(opts: {

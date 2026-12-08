@@ -1,8 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import type { DisplayData, GlassAction, GlassNavState, ColumnData, SplitData } from './types';
-import { renderTextPageLines, GLASSES_TEXT_PREFIX } from './types';
-import { getTextWidth } from './pretext';
+import type { DisplayData, GlassAction, GlassNavState, ColumnData, SplitData } from './types.js';
+import { renderTextPageLines, GLASSES_TEXT_PREFIX } from './types.js';
+import { getTextWidth } from './pretext.js';
 
 /**
  * Effective right edge (px) for the header clock. The G2 header renders in a
@@ -59,13 +59,25 @@ function injectClockSplit(header: string, clock: string): string {
   lines[0] = aligned;
   return lines.join('\n');
 }
-import { EvenHubBridge, type ColumnConfig } from './bridge';
-import { mapGlassEvent } from './action-map';
-import { bindKeyboard } from './keyboard';
-import { activateKeepAlive, deactivateKeepAlive } from './keep-alive';
-import type { SplashHandle } from './splash';
-import type { VoiceRoute, VoiceAction, VoiceDisplayState, VoiceLayerState } from '../voice/types';
-import type { VoiceLayer as VoiceLayerType } from '../voice/voice-layer';
+import { EvenHubBridge, type ColumnConfig } from './bridge.js';
+import { mapGlassEvent } from './action-map.js';
+import { GlassesSdk } from './sdk-wrapper.js';
+import {
+  getForegroundChange,
+  getLongPress,
+  getMenuItemClick,
+  type GlassLongPress,
+  type GlassMenuItem,
+  type GlassImuSample,
+  getImuData,
+} from './menu.js';
+import { onLaunchSource as subscribeLaunchSource } from './device.js';
+import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
+import { bindKeyboard } from './keyboard.js';
+import { activateKeepAlive, deactivateKeepAlive } from './keep-alive.js';
+import type { SplashHandle } from './splash.js';
+import type { VoiceRoute, VoiceAction, VoiceDisplayState, VoiceLayerState } from '../voice/types.js';
+import type { VoiceLayer as VoiceLayerType } from '../voice/voice-layer.js';
 
 /** Debug overlay — only shows if window.__glassesDebug is true */
 function showDebugOverlay(msg: string): void {
@@ -96,6 +108,36 @@ export interface UseGlassesConfig<S> {
   shutdownOnHomeBack?: boolean;
   /** Native shutdown mode. 1 = show foreground exit layer, 0 = exit immediately. Default: 1 */
   shutdownMode?: 0 | 1;
+  /**
+   * Glasses contextual menu (tap + long press opens it; SDK 0.0.14+, Even App 2.2.9+).
+   * A static list, or a function of the current screen/snapshot for per-screen menus.
+   * Max 10 items, labels max 32 UTF-8 bytes. The OS always adds Display off,
+   * Brightness and Close — don't add your own exit item.
+   */
+  menu?: GlassMenuItem[] | ((screen: string, snapshot: S) => GlassMenuItem[] | null);
+  /** Called when the user picks one of your contextual menu items. Return a new nav state to change it. */
+  onMenuItem?: (itemId: number, nav: GlassNavState, snapshot: S) => GlassNavState | void;
+  /**
+   * Called on long press start and release (SDK 0.0.14+), with the input source
+   * (right/left temple or R1 ring, SDK 0.0.15+). Return a new nav state to change it.
+   */
+  onLongPress?: (press: GlassLongPress, nav: GlassNavState, snapshot: S) => GlassNavState | void;
+  /**
+   * Called on foreground enter/exit. Since SDK 0.0.14 'exit' also fires when the
+   * contextual menu opens over your page, so treat it as "covered", not "closed".
+   */
+  onForegroundChange?: (state: 'enter' | 'exit') => void;
+  /**
+   * The contextual menu opens with a tap followed by a long press, so that first
+   * tap also arrives as SELECT_HIGHLIGHTED. Set a delay in ms (e.g. 350) to hold
+   * taps briefly and drop them when a long press follows. Default 0 (off):
+   * taps are handled immediately, as before.
+   */
+  menuTapGuardMs?: number;
+  /** Called once with how the app was opened: from the phone ('appMenu') or the glasses ('glassesMenu'). */
+  onLaunchSource?: (source: 'appMenu' | 'glassesMenu') => void;
+  /** IMU samples, delivered while IMU is enabled (`hub.imuEnable(pace)` or `startImu()`). */
+  onImu?: (sample: GlassImuSample) => void;
   /** When true, shows the current time (HH:MM) right-aligned in every glass-screen header. */
   headerClock?: boolean;
   /** Column layout config — default: 3 equal columns across 576px */
@@ -176,6 +218,13 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
       const getMode = configRef.current.getPageMode ?? (() => 'text');
       const mode = getMode(nav.screen);
       const clock = configRef.current.headerClock ? currentClock() : '';
+
+      // Contextual menu: carried on every rebuild; a change forces one.
+      const menuCfg = configRef.current.menu;
+      if (menuCfg !== undefined) {
+        const items = typeof menuCfg === 'function' ? menuCfg(nav.screen, snapshot) : menuCfg;
+        GlassesSdk.setMenu(items && items.length > 0 ? items : null);
+      }
 
       if (mode === 'columns' && configRef.current.toColumns) {
         const cols = configRef.current.toColumns(snapshot, nav);
@@ -272,6 +321,58 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
     })();
   }, [flushDisplay, maybeHandleHomeShutdown, setNav]);
 
+  /** Routes SDK 0.0.14+ events (menu, long press, foreground); returns true when consumed. */
+  const handleExtendedEvent = useCallback((event: EvenHubEvent): boolean => {
+    const cfg = configRef.current;
+    const applyNav = (next: GlassNavState | void) => {
+      if (next) setNav(next);
+      flushDisplay();
+    };
+
+    const menuId = getMenuItemClick(event);
+    if (menuId !== null) {
+      if (cfg.onMenuItem) applyNav(cfg.onMenuItem(menuId, navRef.current, cfg.getSnapshot()));
+      return true;
+    }
+    const press = getLongPress(event);
+    if (press) {
+      if (cfg.onLongPress) applyNav(cfg.onLongPress(press, navRef.current, cfg.getSnapshot()));
+      return true;
+    }
+    const imu = getImuData(event);
+    if (imu) {
+      cfg.onImu?.(imu);
+      return true;
+    }
+    const fg = getForegroundChange(event);
+    if (fg) cfg.onForegroundChange?.(fg);
+    return false;
+  }, [flushDisplay, setNav]);
+
+  const heldTapRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const onBridgeEvent = useCallback((event: EvenHubEvent) => {
+    const press = getLongPress(event);
+    if (press?.phase === 'start' && heldTapRef.current) {
+      // Tap + long press = menu gesture: the held tap was not a selection.
+      clearTimeout(heldTapRef.current);
+      heldTapRef.current = null;
+    }
+    if (handleExtendedEvent(event)) return;
+    const action = mapGlassEvent(event);
+    if (!action) return;
+    const guard = configRef.current.menuTapGuardMs ?? 0;
+    if (action.type === 'SELECT_HIGHLIGHTED' && guard > 0) {
+      if (heldTapRef.current) clearTimeout(heldTapRef.current);
+      heldTapRef.current = setTimeout(() => {
+        heldTapRef.current = null;
+        handleAction(action);
+      }, guard);
+      return;
+    }
+    handleAction(action);
+  }, [handleAction, handleExtendedEvent]);
+
   // Update screen from URL changes
   useEffect(() => {
     const newScreen = configRef.current.deriveScreen(location.pathname);
@@ -288,6 +389,12 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
 
     const hub = new EvenHubBridge(configRef.current.columns);
     hubRef.current = hub;
+
+    // The launch source is sent once right after launch: subscribe before the bridge init.
+    let unsubscribeLaunch: () => void = () => {};
+    try {
+      unsubscribeLaunch = subscribeLaunchSource((source) => configRef.current.onLaunchSource?.(source));
+    } catch { /* SDK not available (browser dev) */ }
 
     setNav({
       highlightedIndex: 0,
@@ -311,10 +418,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
           showDebugOverlay('initBridge: splash shown');
           if (disposed) return;
 
-          hub.onEvent((event) => {
-            const action = mapGlassEvent(event);
-            if (action) handleAction(action);
-          });
+          hub.onEvent(onBridgeEvent);
 
           await splash.waitMinTime();
           if (disposed) return;
@@ -330,10 +434,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
           await hub.showTextPage(`\n\n      ${configRef.current.appName}`);
           if (disposed) return;
 
-          hub.onEvent((event) => {
-            const action = mapGlassEvent(event);
-            if (action) handleAction(action);
-          });
+          hub.onEvent(onBridgeEvent);
         }
       } catch (err) {
         // SDK not available — app continues without glasses
@@ -357,7 +458,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
         // Initialize voice layer (lazy import to keep tree-shakeable)
         if (configRef.current.voice && !voiceLayerRef.current) {
           const voiceCfg = configRef.current.voice;
-          import('../voice/voice-layer').then(({ VoiceLayer }) => {
+          import('../voice/voice-layer.js').then(({ VoiceLayer }) => {
             if (disposed || voiceLayerRef.current) return;
             voiceLayerRef.current = new VoiceLayer({
               stt: voiceCfg.stt,
@@ -397,6 +498,8 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
     return () => {
       disposed = true;
       if (pollTimer) clearInterval(pollTimer);
+      if (heldTapRef.current) clearTimeout(heldTapRef.current);
+      unsubscribeLaunch();
       unbindKeyboard();
       if (voiceLayerRef.current) {
         voiceLayerRef.current.dispose();

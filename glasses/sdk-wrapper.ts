@@ -15,6 +15,13 @@ import {
   EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
+import {
+  type GlassMenuItem,
+  type TextBrightness,
+  isTextBrightness,
+  toMenuObject,
+  validateGlassMenu,
+} from './menu.js';
 
 // ── Logger ──
 
@@ -174,6 +181,7 @@ export abstract class GlassesElement {
   private readonly containerID: number;
   protected position: GlassesElementPosition;
   protected size: GlassesElementSize;
+  protected zOrder: number | undefined;
 
   readonly type: GlassesElementType;
   protected readonly page: GlassesPage;
@@ -206,8 +214,28 @@ export abstract class GlassesElement {
       yPosition: this.position.y,
       width: this.size.width,
       height: this.size.height,
+      ...(this.zOrder !== undefined ? { zOrderIndex: this.zOrder } : {}),
     };
   }
+
+  /**
+   * Stacking order on the page (SDK 0.0.12+): larger values render in front.
+   * If any element on a page sets it, every element must, with unique values —
+   * otherwise the toolkit drops z-order for that page and logs a warning.
+   * Pass undefined to clear.
+   */
+  setZOrder(zOrder: number | undefined): this {
+    this.zOrder = zOrder;
+    this.markZOrderDirty();
+    return this;
+  }
+
+  get zOrderIndex(): number | undefined {
+    return this.zOrder;
+  }
+
+  /** Subclasses with dirty tracking force a full render when z-order changes. */
+  protected markZOrderDirty(): void {}
 
   markAsEventCaptureElement(): GlassesElement {
     GlassesLogger.info(`[Element] Element "${this.containerID}" marked as event capture.`);
@@ -251,6 +279,10 @@ export class GlassesListElement extends GlassesElement {
   async afterRender(): Promise<void> {
     this.isDirty = false;
     GlassesLogger.debug(`[Element] List element "${this.id}" rendered.`);
+  }
+
+  protected markZOrderDirty(): void {
+    this.isDirty = true;
   }
 
   get didChange(): boolean {
@@ -309,6 +341,14 @@ export class GlassesListElement extends GlassesElement {
     return this;
   }
 
+  get itemCount(): number {
+    return this.items.length;
+  }
+
+  get longestItem(): number {
+    return this.items.reduce((m, i) => Math.max(m, i.length), 0);
+  }
+
   setItemWidth(width: number): GlassesListElement {
     this.itemWidth = width;
     this.isDirty = true;
@@ -330,6 +370,10 @@ export class GlassesTextElement extends GlassesElementWithPartialUpdate {
   private content: string;
   private border: ElementBorder | null = null;
   private isDirty = true;
+  private brightness: TextBrightness | undefined;
+  private brightnessTouched = false;
+  /** Layout changes (z-order) can't go through a partial text update. */
+  private needsFullRender = false;
 
   constructor(page: GlassesPage, content: string) {
     super(page, GlassesElementType.TEXT);
@@ -338,7 +382,46 @@ export class GlassesTextElement extends GlassesElementWithPartialUpdate {
 
   async afterRender(): Promise<void> {
     this.isDirty = false;
+    this.needsFullRender = false;
     GlassesLogger.debug(`[Element] Text element "${this.id}" rendered.`);
+  }
+
+  protected markZOrderDirty(): void {
+    this.isDirty = true;
+    this.needsFullRender = true;
+  }
+
+  /** @internal */
+  clearFullRenderFlag(): void {
+    this.needsFullRender = false;
+  }
+
+  /** True when the pending change needs a page rebuild instead of a text upgrade. */
+  get requiresFullRender(): boolean {
+    return this.needsFullRender;
+  }
+
+  /**
+   * Text brightness 0–4 (SDK 0.0.14+, Even App 2.2.9+). 4 is the device default;
+   * pass undefined to go back to it. Older hosts ignore the value.
+   */
+  setBrightness(level: TextBrightness | undefined): GlassesTextElement {
+    if (level !== undefined && !isTextBrightness(level)) {
+      GlassesLogger.warn(`[Element] Text element "${this.id}" brightness ${level} ignored; use 0–4.`);
+      return this;
+    }
+    this.brightness = level;
+    this.brightnessTouched = true;
+    this.isDirty = true;
+    return this;
+  }
+
+  get contentLength(): number {
+    return this.content.length;
+  }
+
+  get textBrightness(): TextBrightness | undefined {
+    return this.brightness;
   }
 
   get didChange(): boolean {
@@ -353,6 +436,7 @@ export class GlassesTextElement extends GlassesElementWithPartialUpdate {
       borderColor: this.border?.color,
       borderRadius: this.border?.radius,
       content: this.content,
+      ...(this.brightness !== undefined ? { textColor: this.brightness } : {}),
     });
   }
 
@@ -380,6 +464,8 @@ export class GlassesTextElement extends GlassesElementWithPartialUpdate {
           containerID: this.id,
           containerName: this.id.toString(),
           content: this.content,
+          // Omitted = keep current brightness; send 4 explicitly once reset to default.
+          ...(this.brightnessTouched ? { textColor: this.brightness ?? 4 } : {}),
         }),
       );
       this.isDirty = false;
@@ -390,6 +476,46 @@ export class GlassesTextElement extends GlassesElementWithPartialUpdate {
       throw e;
     }
   }
+}
+
+// ── Page helpers ──
+
+function zOrderIsValid(elements: GlassesElement[], pageId: string): boolean {
+  const values = elements.map((e) => e.zOrderIndex);
+  const set = values.filter((v): v is number => v !== undefined);
+  if (set.length === 0) return true;
+  if (set.length !== values.length) {
+    GlassesLogger.warn(`[Page] "${pageId}": zOrder set on ${set.length}/${values.length} elements; it must be set on all or none. Ignoring zOrder.`);
+    return false;
+  }
+  if (new Set(set).size !== set.length || set.some((v) => !Number.isInteger(v) || v < 0)) {
+    GlassesLogger.warn(`[Page] "${pageId}": zOrder values must be unique non-negative integers. Ignoring zOrder.`);
+    return false;
+  }
+  return true;
+}
+
+/** Documented display limits; violations are logged, not fixed, to keep output unchanged. */
+function warnPageLimits(elements: GlassesElement[], pageId: string): void {
+  const nonImage = elements.length;
+  if (nonImage > 8) GlassesLogger.warn(`[Page] "${pageId}": ${nonImage} text/list containers; the glasses accept at most 8 per page.`);
+  for (const e of elements) {
+    if (e instanceof GlassesTextElement && e.contentLength > 1000) {
+      GlassesLogger.warn(`[Page] "${pageId}": text element ${e.id} has ${e.contentLength} characters; create/rebuild accept at most 1000.`);
+    }
+    if (e instanceof GlassesListElement && (e.itemCount > 20 || e.longestItem > 64)) {
+      GlassesLogger.warn(`[Page] "${pageId}": list ${e.id} has ${e.itemCount} items (max 20), longest ${e.longestItem} chars (max 64).`);
+    }
+  }
+}
+
+function checkMenu(items: GlassMenuItem[]): boolean {
+  const result = validateGlassMenu(items);
+  if (!result.valid) {
+    GlassesLogger.error(`[Menu] ${result.message} Menu not applied.`);
+    return false;
+  }
+  return true;
 }
 
 // ── Page ──
@@ -404,6 +530,7 @@ export class GlassesPage {
   readonly id: string;
   private elements = new Map<number, GlassesElement>();
   private eventCaptureElementId: number | null = null;
+  private menu: GlassMenuItem[] | null | undefined = undefined;
 
   constructor(sdk: GlassesSdk) {
     this.sdk = sdk;
@@ -419,21 +546,35 @@ export class GlassesPage {
   toEvenSdkPage(): CreateStartUpPageContainer {
     const elements = Array.from(this.elements.values());
     GlassesLogger.debug(`[Page] Building SDK page for "${this.id}" with ${elements.length} elements.`);
+    const keepZOrder = zOrderIsValid(elements, this.id);
+    warnPageLimits(elements, this.id);
+    const serialize = (e: GlassesElement): Record<string, any> => {
+      const json: Record<string, any> = {
+        ...e.toEvenSdkElement(),
+        isEventCapture: e.id === this.eventCaptureElementId ? 1 : 0,
+      };
+      if (!keepZOrder) delete json.zOrderIndex;
+      return json;
+    };
+    const menu = this.menu !== undefined ? this.menu : GlassesSdk.menu;
     return CreateStartUpPageContainer.fromJson({
       containerTotalNum: this.elements.size,
-      listObject: elements
-        .filter((e) => e.type === GlassesElementType.LIST)
-        .map((e) => ({
-          ...e.toEvenSdkElement(),
-          isEventCapture: e.id === this.eventCaptureElementId ? 1 : 0,
-        })),
-      textObject: elements
-        .filter((e) => e.type === GlassesElementType.TEXT)
-        .map((e) => ({
-          ...e.toEvenSdkElement(),
-          isEventCapture: e.id === this.eventCaptureElementId ? 1 : 0,
-        })),
+      listObject: elements.filter((e) => e.type === GlassesElementType.LIST).map(serialize),
+      textObject: elements.filter((e) => e.type === GlassesElementType.TEXT).map(serialize),
+      ...(menu && menu.length > 0 ? { menuObject: toMenuObject(menu) } : {}),
     });
+  }
+
+  /**
+   * Page-specific contextual menu. `undefined` (default) uses the SDK-wide menu
+   * from `GlassesSdk.setMenu`; `null` or `[]` shows only the system items.
+   * Applied on the next full render of this page.
+   */
+  setMenu(items: GlassMenuItem[] | null | undefined): GlassesPage {
+    if (items && !checkMenu(items)) return this;
+    this.menu = items;
+    if (GlassesSdk.isCurrentPage(this)) GlassesSdk.markMenuDirty();
+    return this;
   }
 
   getElements(): GlassesElement[] {
@@ -472,7 +613,23 @@ interface SharedState {
   eventListeners: EventListener[];
   renderRequests: Array<{ page: GlassesPage; resolve: () => void }>;
   renderInProgress: boolean;
+  menu?: GlassMenuItem[] | null;
+  menuDirty?: boolean;
+  renderFailureListeners?: RenderFailureListener[];
 }
+
+/** Details of a create/rebuild call the SDK or host rejected. */
+export interface GlassesRenderFailure {
+  pageId: string;
+  operation: 'create' | 'rebuild' | 'image';
+  /**
+   * create: StartUpPageCreateResult code (1 invalid, 2 oversize, 3 out of memory);
+   * rebuild: false; image: ImageRawDataUpdateResult string (e.g. 'imageSizeInvalid').
+   */
+  result: number | boolean | string;
+}
+
+type RenderFailureListener = (failure: GlassesRenderFailure) => void;
 
 type EventListener = (event: EvenHubEvent) => void;
 
@@ -513,6 +670,56 @@ export class GlassesSdk {
 
   static setLogLevel(level: GlassesLogLevel): void {
     GlassesLogger.level = level;
+  }
+
+  // ── Contextual menu (SDK 0.0.14+, Even App 2.2.9+) ──
+
+  /** Current SDK-wide contextual menu, carried on every page create/rebuild. */
+  static get menu(): GlassMenuItem[] | null {
+    return this.state.menu ?? null;
+  }
+
+  /**
+   * Set the contextual menu for every page (pages can override with `page.setMenu`).
+   * The glasses clear custom menu items on any rebuild that omits them, so the
+   * toolkit re-sends this menu on every full render. A change forces the next
+   * render of the current page to be a full rebuild. Returns false if invalid.
+   */
+  static setMenu(items: GlassMenuItem[] | null): boolean {
+    if (items && !checkMenu(items)) return false;
+    const prev = this.state.menu ?? null;
+    if (JSON.stringify(prev) === JSON.stringify(items)) return true;
+    this.state.menu = items;
+    this.state.menuDirty = true;
+    return true;
+  }
+
+  /** @internal */
+  static markMenuDirty(): void {
+    this.state.menuDirty = true;
+  }
+
+  /** @internal */
+  static isCurrentPage(page: GlassesPage): boolean {
+    return this.state.currentPageId === page.id;
+  }
+
+  /** Listen for pages the SDK or host refused to render. Returns an unsubscribe function. */
+  static onRenderFailure(listener: RenderFailureListener): () => void {
+    const list = (this.state.renderFailureListeners ??= []);
+    list.push(listener);
+    return () => {
+      const i = list.indexOf(listener);
+      if (i >= 0) list.splice(i, 1);
+    };
+  }
+
+  /** @internal */
+  static reportRenderFailure(failure: GlassesRenderFailure): void {
+    GlassesLogger.error(`[SDK] ${failure.operation} of page "${failure.pageId}" was rejected (result: ${String(failure.result)}).`);
+    for (const l of this.state.renderFailureListeners ?? []) {
+      try { l(failure); } catch { /* listener errors must not break rendering */ }
+    }
   }
 
   createPage(identifier: string): GlassesPage {
@@ -612,22 +819,34 @@ export class GlassesSdk {
       );
       const hasNonTextChanges = elements
         .filter((e) => e.didChange)
-        .some((e) => !(e instanceof GlassesElementWithPartialUpdate));
+        .some((e) => !(e instanceof GlassesElementWithPartialUpdate)
+          || (e instanceof GlassesTextElement && e.requiresFullRender));
 
       const samePage = this.currentPageId === page.id;
-      const needsFullRender = !samePage || hasNonTextChanges;
+      const needsFullRender = !samePage || hasNonTextChanges || !!this.state.menuDirty;
 
       GlassesLogger.debug(`[SDK] Page "${page.id}" full render: ${needsFullRender} (same: ${samePage}).`);
 
       if (needsFullRender) {
+        this.state.menuDirty = false;
         if (this.currentPageId === null) {
           GlassesLogger.info(`[SDK] Creating startup page for "${page.id}".`);
-          await this.bridge!.createStartUpPageContainer(page.toEvenSdkPage());
+          const result = await this.bridge!.createStartUpPageContainer(page.toEvenSdkPage());
+          // 0 = success; older hosts may return nothing.
+          if (typeof result === 'number' && result !== 0) {
+            this.reportRenderFailure({ pageId: page.id, operation: 'create', result });
+          }
         } else {
           GlassesLogger.info(`[SDK] Rebuilding page for "${page.id}".`);
-          await this.bridge!.rebuildPageContainer(
+          const result = await this.bridge!.rebuildPageContainer(
             RebuildPageContainer.fromJson(page.toEvenSdkPage()),
           );
+          if (result === false) {
+            this.reportRenderFailure({ pageId: page.id, operation: 'rebuild', result });
+          }
+        }
+        for (const el of elements) {
+          if (el instanceof GlassesTextElement) el.clearFullRenderFlag();
         }
         this.currentPageId = page.id;
         GlassesLogger.debug(`[SDK] Page "${page.id}" full render complete.`);

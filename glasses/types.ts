@@ -117,7 +117,7 @@ export type GlassAction =
   | { type: 'HIGHLIGHT_MOVE'; direction: 'up' | 'down' }
   | { type: 'SELECT_HIGHLIGHTED' }
   | { type: 'GO_BACK' }
-  | { type: 'VOICE_COMMAND'; transcript: string; intent: import('../voice/types').VoiceIntent };
+  | { type: 'VOICE_COMMAND'; transcript: string; intent: import('../voice/types.js').VoiceIntent };
 
 export interface GlassNavState {
   highlightedIndex: number;

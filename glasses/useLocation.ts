@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppLocation, AppLocationOptions } from '@evenrealities/even_hub_sdk';
-import { getLocation, startLocationUpdates, stopLocationUpdates, onLocationChanged } from './device';
+import { getLocation, startLocationUpdates, stopLocationUpdates, onLocationChanged } from './device.js';
 
 export type { AppLocation, AppLocationOptions };
 

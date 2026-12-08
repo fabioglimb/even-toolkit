@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.8.0
+
+Released: unreleased
+
+The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `@evenrealities/even_hub_sdk` 0.0.16, the peer dependency stays `>=0.0.11`, and every new feature is opt-in. Also ships the 1.7.8 changes below, which never reached npm.
+
+### Added
+
+- Contextual menu support (SDK 0.0.14+): `menu`, `onMenuItem` in `useGlasses`, `EvenHubBridge.setMenu()`, `GlassesSdk.setMenu()`, `GlassesPage.setMenu()`. The menu is re-sent on every rebuild, because the glasses clear it when a rebuild omits it.
+- `menuTapGuardMs` in `useGlasses`: optionally holds taps so the tap that starts the menu gesture (tap + long press) doesn't also select.
+- Long press and release (SDK 0.0.14+) with input source right temple / R1 ring / left temple (SDK 0.0.15+): `onLongPress` in `useGlasses`, `getLongPress(event)`.
+- `onForegroundChange` in `useGlasses`; foreground exit also fires when the contextual menu opens.
+- Text brightness 0–4: `GlassesTextElement.setBrightness()`, kept across partial updates.
+- Container z-order: `GlassesElement.setZOrder()`; invalid combinations are dropped with a warning instead of making the page fail.
+- `GlassesSdk.onRenderFailure()` to observe create/rebuild calls the SDK or host rejected.
+- `GlassBridgeSource` options: `micSource` (`glasses` | `phone`) and `speakers` (`all` | `self` | `others`).
+- `even-toolkit/menu` entry with validation and event helpers.
+- Glasses charts (`even-toolkit/glass-charts`): `drawGlassBarChart`, `drawGlassLineChart`, `drawGlassSparkline`, `drawGlassRing` (progress or donut) and `chartToTiles()` for the image-tile pipeline. Series differ by dash pattern, marker and fill pattern, not by brightness alone; values and labels are always drawn.
+- `onLaunchSource` in `useGlasses` and `onLaunchSource()` in `even-toolkit/device` (app opened from phone or glasses menu, SDK 0.0.8+).
+- `onImu` in `useGlasses` and `getImuData(event)` for IMU samples.
+- `G2_IMAGE_CONTAINER_MAX_W/H` (288×144) and `G2_IMAGE_CONTAINER_MIN` (20) layout constants for SDK 0.0.16 image containers.
+- Development warnings for documented page limits: more than 8 text/list containers, text over 1,000 characters on create/rebuild, lists over 20 items or 64 characters per item.
+- `even-toolkit/widget`: types for Even Hub Widget `manifest.json` / `layout.json` (Even App 2.5.0+), `validateWidgetLayout()`, `validateWidgetManifest()`, `defineWidget()` (validates and returns the files for `public/widget/`), `widgetLines()`, `fitWidgetText()`.
+- `even-toolkit/widget/notify`: `createNotificationQueue()`, a framework-agnostic backend for widget notifications with idempotent acknowledgements, expiry and a pluggable store.
+
+### Fixed
+
+- The package now loads in plain Node ESM (SSR, tests, scripts) without a bundler: compiled relative imports carry `.js` extensions (build switched to `moduleResolution: NodeNext`).
+- Create/rebuild results were ignored; rejected pages are now logged and reported.
+- `EvenHubBridge.sendImage()` checks the `updateImageRawData` result and reports failures (`imageSizeInvalid`, `imageToGray4Failed`, `sendFailed`, …) through `GlassesSdk.onRenderFailure()`.
+- `GlassBridgeSource` reopens the microphone when the app returns to the foreground, since capture can stop while the phone is locked.
+- `EvenHubBridge.imuEnable()` uses the SDK's `imuControl` with a report pace instead of a raw call.
+- STT no longer crashes on odd-length or odd-offset PCM chunks: `uint8ToPcm16` copies unaligned data, and `GlassBridgeSource` carries a trailing byte into the next chunk.
+- `stt` can be imported outside the browser (SSR, Node, tests): `stt/debug` no longer touches `window` at load time.
+- `upng-js` is now a declared dependency; `png-utils` imported it without declaring it.
+
 ## 1.7.8
 
 Released: 2026-07-06

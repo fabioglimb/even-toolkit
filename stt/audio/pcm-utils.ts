@@ -1,6 +1,11 @@
 /** Convert Uint8Array of 16-bit signed PCM to Int16Array */
 export function uint8ToPcm16(data: Uint8Array): Int16Array {
-  return new Int16Array(data.buffer, data.byteOffset, data.byteLength / 2);
+  // A trailing odd byte is dropped; an odd byteOffset can't back an Int16Array view, so copy.
+  const samples = Math.floor(data.byteLength / 2);
+  if (data.byteOffset % 2 === 0) return new Int16Array(data.buffer, data.byteOffset, samples);
+  const copy = new Uint8Array(samples * 2);
+  copy.set(data.subarray(0, samples * 2));
+  return new Int16Array(copy.buffer);
 }
 
 /** Convert Int16Array PCM to Float32Array [-1, 1] */

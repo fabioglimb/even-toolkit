@@ -5,14 +5,14 @@ import type {
   STTTranscript,
   STTError,
   AudioSource,
-} from './types';
-import { createProvider } from './registry';
-import { MicrophoneSource } from './sources/microphone';
-import { GlassBridgeSource } from './sources/glass-bridge';
-import { resample } from './audio/resample';
-import { createVAD } from './audio/vad';
-import { createAudioBuffer } from './audio/buffer';
-import { sttLog } from './debug';
+} from './types.js';
+import { createProvider } from './registry.js';
+import { MicrophoneSource } from './sources/microphone.js';
+import { GlassBridgeSource } from './sources/glass-bridge.js';
+import { resample } from './audio/resample.js';
+import { createVAD } from './audio/vad.js';
+import { createAudioBuffer } from './audio/buffer.js';
+import { sttLog } from './debug.js';
 
 /**
  * STTEngine — orchestrates audio source -> processing -> provider.

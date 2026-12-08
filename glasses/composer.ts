@@ -4,7 +4,7 @@ import {
   ImageContainerProperty,
   TextContainerProperty,
 } from '@evenrealities/even_hub_sdk';
-import { MAIN_SLOT, dummySlot } from './layout';
+import { MAIN_SLOT, dummySlot } from './layout.js';
 
 function imageContainer(): ImageContainerProperty {
   return new ImageContainerProperty({
