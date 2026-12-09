@@ -25,10 +25,14 @@ The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `
 - `even-toolkit/widget`: types for Even Hub Widget `manifest.json` / `layout.json` (Even App 2.5.0+), `validateWidgetLayout()`, `validateWidgetManifest()`, `defineWidget()` (validates and returns the files for `public/widget/`), `widgetLines()`, `fitWidgetText()`.
 - `even-toolkit/widget/notify`: `createNotificationQueue()`, a framework-agnostic backend for widget notifications with idempotent acknowledgements, expiry and a pluggable store.
 
+### Compatibility
+
+- Apps written for 1.7.7 and earlier keep compiling: `getPageMode` may still return `'home'` (treated as `'main'`), `homeImageTiles` is accepted as an alias of `mainImageTiles`, and `EvenHubBridge.showHomePage()` / `switchToHomeLayout()` / `updateHomeText()` remain as deprecated aliases. The rename to `main` happened in the unpublished 1.7.8.
+
 ### Fixed
 
 - The package now loads in plain Node ESM (SSR, tests, scripts) without a bundler: compiled relative imports carry `.js` extensions (build switched to `moduleResolution: NodeNext`).
-- Create/rebuild results were ignored; rejected pages are now logged and reported.
+- Create/rebuild results were ignored; rejected pages are now reported through `GlassesSdk.onRenderFailure()` and logged at `warn` level (hidden at the default log level, so browser development stays quiet).
 - `EvenHubBridge.sendImage()` checks the `updateImageRawData` result and reports failures (`imageSizeInvalid`, `imageToGray4Failed`, `sendFailed`, …) through `GlassesSdk.onRenderFailure()`.
 - `GlassBridgeSource` reopens the microphone when the app returns to the foreground, since capture can stop while the phone is locked.
 - `EvenHubBridge.imuEnable()` uses the SDK's `imuControl` with a report pace instead of a raw call.

@@ -95,6 +95,7 @@ export type PageMode =
   | 'columns'   // multiple side-by-side text containers (watchlist, tables)
   | 'split'     // fixed top header + two bottom panes
   | 'main'      // image tile + text + empty overlay (main content page)
+  | 'home'      // @deprecated pre-1.8 name of 'main'; never set by the toolkit
   | 'chart';    // 3 image tiles + text (chart detail)
 
 // ── Launch source ──

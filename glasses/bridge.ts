@@ -426,6 +426,21 @@ export class EvenHubBridge {
     this._lastMainText = menuText;
   }
 
+  /** @deprecated Renamed to `switchToMainLayout` in 1.8. */
+  switchToHomeLayout(menuText: string, imageTiles?: { id: number; name: string; x: number; y: number; w: number; h: number }[]): Promise<boolean> {
+    return this.switchToMainLayout(menuText, imageTiles);
+  }
+
+  /** @deprecated Renamed to `showMainPage` in 1.8. */
+  showHomePage(menuText: string, imageTiles?: { id: number; name: string; x: number; y: number; w: number; h: number }[]): Promise<void> {
+    return this.showMainPage(menuText, imageTiles);
+  }
+
+  /** @deprecated Renamed to `updateMainText` in 1.8. */
+  updateHomeText(content: string): Promise<void> {
+    return this.updateMainText(content);
+  }
+
   async updateMainText(content: string): Promise<void> {
     if (!this.rawBridge || !this._pageReady || this._currentMode !== 'main') return;
     await this.applyPendingRawMenu();

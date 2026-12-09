@@ -99,7 +99,7 @@ export interface UseGlassesConfig<S> {
   deriveScreen: (path: string) => string;
   appName: string;
   /** Page mode per screen — return 'text', 'columns', 'split', or 'main'. Default: 'text' */
-  getPageMode?: (screen: string) => 'text' | 'columns' | 'split' | 'main';
+  getPageMode?: (screen: string) => 'text' | 'columns' | 'split' | 'main' | 'home';
   /**
    * When true (default), a double click on a home/root glasses screen
    * opens the native Even Hub shutdown container instead of routing GO_BACK
@@ -144,6 +144,8 @@ export interface UseGlassesConfig<S> {
   columns?: ColumnConfig[];
   /** Main page image tiles — sent when getPageMode returns 'main'. Create with createSplash().getTiles() */
   mainImageTiles?: { id: number; name: string; bytes: Uint8Array; x: number; y: number; w: number; h: number }[];
+  /** @deprecated Renamed to `mainImageTiles` (kept for apps written against 1.7.7 and earlier). */
+  homeImageTiles?: { id: number; name: string; bytes: Uint8Array; x: number; y: number; w: number; h: number }[];
   /**
    * Optional image-based splash screen.
    * When provided, shows the splash image instead of the default text splash,
@@ -174,6 +176,16 @@ export interface UseGlassesConfig<S> {
     /** How to activate voice: 'manual' (default) = app calls startVoice explicitly */
     activation?: 'manual';
   };
+}
+
+/** 'home' is the pre-1.8 name of 'main'; both behave the same. */
+function resolvePageMode<S>(config: UseGlassesConfig<S>, screen: string): 'text' | 'columns' | 'split' | 'main' {
+  const mode = config.getPageMode ? config.getPageMode(screen) : 'text';
+  return mode === 'home' ? 'main' : mode;
+}
+
+function mainTiles<S>(config: UseGlassesConfig<S>) {
+  return config.mainImageTiles ?? config.homeImageTiles;
 }
 
 export function useGlasses<S>(config: UseGlassesConfig<S>): void {
@@ -215,8 +227,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
       const hub = hubRef.current;
       const snapshot = configRef.current.getSnapshot();
       const nav = navRef.current;
-      const getMode = configRef.current.getPageMode ?? (() => 'text');
-      const mode = getMode(nav.screen);
+      const mode = resolvePageMode(configRef.current, nav.screen);
       const clock = configRef.current.headerClock ? currentClock() : '';
 
       // Contextual menu: carried on every rebuild; a change forces one.
@@ -246,7 +257,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
         const data = clock ? injectClockText(rawData, clock) : rawData;
         const text = renderTextPageLines(data.lines);
 
-        const tiles = mode === 'main' ? configRef.current.mainImageTiles : undefined;
+        const tiles = mode === 'main' ? mainTiles(configRef.current) : undefined;
         const imageTiles = tiles?.map(t => ({ id: t.id, name: t.name, x: t.x, y: t.y, w: t.w, h: t.h }));
         const hasImages = !!imageTiles?.length;
         const needsRebuild = hub.currentMode !== 'main' || hasImages !== lastHadImagesRef.current;
@@ -302,8 +313,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
     if (configRef.current.shutdownOnHomeBack === false) return false;
 
     const nav = navRef.current;
-    const getMode = configRef.current.getPageMode ?? (() => 'text');
-    if (getMode(nav.screen) !== 'main') return false;
+    if (resolvePageMode(configRef.current, nav.screen) !== 'main') return false;
 
     const hub = hubRef.current;
     if (!hub) return false;
@@ -428,7 +438,7 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
 
           // Splash already set up the home layout — mark it so first render
           // uses updateMainText instead of rebuilding (avoids blink)
-          lastHadImagesRef.current = !!configRef.current.mainImageTiles?.length;
+          lastHadImagesRef.current = !!mainTiles(configRef.current)?.length;
         } else {
           showDebugOverlay('initBridge: no splash, showing text...');
           await hub.showTextPage(`\n\n      ${configRef.current.appName}`);

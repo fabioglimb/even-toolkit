@@ -716,7 +716,9 @@ export class GlassesSdk {
 
   /** @internal */
   static reportRenderFailure(failure: GlassesRenderFailure): void {
-    GlassesLogger.error(`[SDK] ${failure.operation} of page "${failure.pageId}" was rejected (result: ${String(failure.result)}).`);
+    // warn, not error: outside the Even App (browser dev) every call is rejected, and
+    // the default log level stays as quiet as before. Use onRenderFailure() to act on it.
+    GlassesLogger.warn(`[SDK] ${failure.operation} of page "${failure.pageId}" was rejected (result: ${String(failure.result)}).`);
     for (const l of this.state.renderFailureListeners ?? []) {
       try { l(failure); } catch { /* listener errors must not break rendering */ }
     }
