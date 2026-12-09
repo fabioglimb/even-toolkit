@@ -15,7 +15,7 @@ The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `
 - Text brightness 0–4: `GlassesTextElement.setBrightness()`, kept across partial updates.
 - Container z-order: `GlassesElement.setZOrder()`; invalid combinations are dropped with a warning instead of making the page fail.
 - `GlassesSdk.onRenderFailure()` to observe create/rebuild calls the SDK or host rejected.
-- `GlassBridgeSource` options: `micSource` (`glasses` | `phone`) and `speakers` (`all` | `self` | `others`).
+- `GlassBridgeSource` options: `micSource` (`glasses` | `phone`), `speakers` (`all` | `self` | `others`) and `onFrameInfo` for the per-frame audio direction and speaker role (SDK 0.0.14+); `getAudioFrameInfo(event)` reads them from a raw event.
 - `even-toolkit/menu` entry with validation and event helpers.
 - Glasses charts (`even-toolkit/glass-charts`): `drawGlassBarChart`, `drawGlassLineChart`, `drawGlassSparkline`, `drawGlassRing` (progress or donut) and `chartToTiles()` for the image-tile pipeline. Series differ by dash pattern, marker and fill pattern, not by brightness alone; values and labels are always drawn.
 - `onLaunchSource` in `useGlasses` and `onLaunchSource()` in `even-toolkit/device` (app opened from phone or glasses menu, SDK 0.0.8+).

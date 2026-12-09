@@ -334,7 +334,7 @@ Automatically detects the best audio source:
 
 ## SDK 0.0.12 – 0.0.16 Features (toolkit 1.8)
 
-Everything below is opt-in. Apps on older SDK or Even App versions keep working: the extra fields are ignored by older hosts.
+Everything below is opt-in. Apps on older SDK or Even App versions keep working: the extra fields are ignored by older hosts. The toolkit's peer dependency stays `>=0.0.11`, so to get the SDK-side improvements (LZ4 image transfer, the timer fix) install SDK 0.0.16 in your app.
 
 | even_hub_sdk | Min Even App | What it adds |
 | --- | --- | --- |
@@ -352,6 +352,8 @@ Everything below is opt-in. Apps on older SDK or Even App versions keep working:
 | Text brightness 0–4 | SDK 0.0.14 | `textElement.setBrightness(level)` |
 | Container z-order | SDK 0.0.12 | `element.setZOrder(n)` (all elements of a page, unique values) |
 | Mic source + speaker role | SDK 0.0.11 / 0.0.14 | `new GlassBridgeSource({ micSource, speakers })` |
+| Audio direction + speaker role per frame | SDK 0.0.14 | `new GlassBridgeSource({ onFrameInfo })`, `getAudioFrameInfo(event)` |
+| Faster image updates (LZ4) | SDK 0.0.12 | Automatic: install `@evenrealities/even_hub_sdk` 0.0.12 or newer in your app |
 | Rejected renders | SDK 0.0.12 validation | `GlassesSdk.onRenderFailure(cb)` |
 | Launch source | SDK 0.0.8 | `onLaunchSource` in `useGlasses` |
 | IMU samples | SDK 0.0.8 | `onImu` in `useGlasses`, `getImuData(event)` |

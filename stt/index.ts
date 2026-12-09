@@ -3,7 +3,7 @@ export { STTEngine } from './engine.js';
 export { createProvider } from './registry.js';
 export * from './i18n.js';
 export { MicrophoneSource } from './sources/microphone.js';
-export { GlassBridgeSource, type GlassBridgeSourceOptions } from './sources/glass-bridge.js';
+export { GlassBridgeSource, getAudioFrameInfo, type GlassBridgeSourceOptions, type GlassAudioFrameInfo } from './sources/glass-bridge.js';
 export * from './audio/pcm-utils.js';
 export * from './audio/resample.js';
 export * from './audio/vad.js';

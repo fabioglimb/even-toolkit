@@ -22,6 +22,36 @@ export interface GlassBridgeSourceOptions {
    * role (older hosts, phone mic) are always kept. Default: 'all'.
    */
   speakers?: 'all' | 'self' | 'others';
+  /**
+   * Called for every PCM frame that passes the `speakers` filter, with the
+   * metadata the Even App attaches (SDK 0.0.14+): the raw glasses direction
+   * tag and the speaker role. Older hosts and the phone mic report
+   * `direction: null` and `speakerRole: 'unknown'`.
+   */
+  onFrameInfo?: (info: GlassAudioFrameInfo) => void;
+}
+
+/** Metadata of one processed PCM frame from the glasses (SDK 0.0.14+). */
+export interface GlassAudioFrameInfo {
+  /** Raw glasses direction tag for this frame, or null when unavailable. */
+  direction: number | null;
+  /** Who the Even App thinks is speaking. */
+  speakerRole: 'self' | 'other' | 'unknown';
+  /** PCM bytes in the frame (16-bit little-endian, 16 kHz mono). */
+  bytes: number;
+}
+
+/** Read direction and speaker role from an SDK audio event. */
+export function getAudioFrameInfo(event: any): GlassAudioFrameInfo | null {
+  const audio = event?.audioEvent;
+  if (!audio?.audioPcm) return null;
+  const dir = audio.direction;
+  const role = audio.speakerRole;
+  return {
+    direction: typeof dir === 'number' && Number.isFinite(dir) ? dir : null,
+    speakerRole: role === 'self' || role === 'other' ? role : 'unknown',
+    bytes: audio.audioPcm.length ?? 0,
+  };
 }
 
 export class GlassBridgeSource implements AudioSource {
@@ -80,6 +110,12 @@ export class GlassBridgeSource implements AudioSource {
       const audioPcm = event?.audioEvent?.audioPcm;
       if (!audioPcm || audioPcm.length === 0) return;
       if (!speakerAllowed(event.audioEvent.speakerRole, this.options.speakers)) return;
+      if (this.options.onFrameInfo) {
+        const info = getAudioFrameInfo(event);
+        if (info) {
+          try { this.options.onFrameInfo(info); } catch (err) { sttLog('GlassBridgeSource', 'onFrameInfo error:', err); }
+        }
+      }
 
       sttLog('GlassBridgeSource', 'got audioPcm chunk, bytes:', audioPcm.length);
 
