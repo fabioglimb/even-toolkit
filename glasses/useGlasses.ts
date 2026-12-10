@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import type { DisplayData, GlassAction, GlassNavState, ColumnData, SplitData } from './types.js';
+import type { DisplayData, GlassAction, GlassNavState, ColumnData, SplitData, StackData } from './types.js';
 import { renderTextPageLines, GLASSES_TEXT_PREFIX } from './types.js';
 import { getTextWidth } from './pretext.js';
 
@@ -93,13 +93,19 @@ export interface UseGlassesConfig<S> {
   toColumns?: (snapshot: S, nav: GlassNavState) => ColumnData;
   /** Convert snapshot to split-pane data (for 'split' mode) — optional */
   toSplit?: (snapshot: S, nav: GlassNavState) => SplitData;
+  /**
+   * Convert snapshot to stacked full-width blocks (for 'stack' mode) — optional.
+   * Each block can set its own text brightness (SDK 0.0.14+): e.g. a dim status
+   * line above bright main data. Older Even apps show every block at full brightness.
+   */
+  toStack?: (snapshot: S, nav: GlassNavState) => StackData;
   onGlassAction: (action: GlassAction, nav: GlassNavState, snapshot: S) => GlassNavState;
   /** Called whenever the internal glasses nav state changes. */
   onNavChange?: (nav: GlassNavState) => void;
   deriveScreen: (path: string) => string;
   appName: string;
   /** Page mode per screen — return 'text', 'columns', 'split', or 'main'. Default: 'text' */
-  getPageMode?: (screen: string) => 'text' | 'columns' | 'split' | 'main' | 'home';
+  getPageMode?: (screen: string) => 'text' | 'columns' | 'split' | 'stack' | 'main' | 'home';
   /**
    * When true (default), a double click on a home/root glasses screen
    * opens the native Even Hub shutdown container instead of routing GO_BACK
@@ -179,7 +185,7 @@ export interface UseGlassesConfig<S> {
 }
 
 /** 'home' is the pre-1.8 name of 'main'; both behave the same. */
-function resolvePageMode<S>(config: UseGlassesConfig<S>, screen: string): 'text' | 'columns' | 'split' | 'main' {
+function resolvePageMode<S>(config: UseGlassesConfig<S>, screen: string): 'text' | 'columns' | 'split' | 'stack' | 'main' {
   const mode = config.getPageMode ? config.getPageMode(screen) : 'text';
   return mode === 'home' ? 'main' : mode;
 }
@@ -243,6 +249,16 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
           await hub.updateColumns(cols.columns);
         } else {
           await hub.showColumnPage(cols.columns);
+        }
+      } else if (mode === 'stack' && configRef.current.toStack) {
+        const stack = configRef.current.toStack(snapshot, nav);
+        const blocks = clock && stack.blocks.length > 0
+          ? [{ ...stack.blocks[0]!, text: injectClockSplit(stack.blocks[0]!.text, clock) }, ...stack.blocks.slice(1)]
+          : stack.blocks;
+        if (hub.currentMode === 'stack') {
+          await hub.updateStackPage(blocks);
+        } else {
+          await hub.showStackPage(blocks);
         }
       } else if (mode === 'split' && configRef.current.toSplit) {
         const split = configRef.current.toSplit(snapshot, nav);

@@ -13,6 +13,7 @@ The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `
 - Long press and release (SDK 0.0.14+) with input source right temple / R1 ring / left temple (SDK 0.0.15+): `onLongPress` in `useGlasses`, `getLongPress(event)`.
 - `onForegroundChange` in `useGlasses`; foreground exit also fires when the contextual menu opens.
 - Text brightness 0–4: `GlassesTextElement.setBrightness()`, kept across partial updates.
+- `stack` page mode: `toStack` in `useGlasses` and `EvenHubBridge.showStackPage()/updateStackPage()` render up to 6 full-width text blocks top to bottom, each with its own brightness (dim status lines, bright main data). Older Even apps ignore the brightness.
 - Container z-order: `GlassesElement.setZOrder()`; invalid combinations are dropped with a warning instead of making the page fail.
 - `GlassesSdk.onRenderFailure()` to observe create/rebuild calls the SDK or host rejected.
 - `GlassBridgeSource` options: `micSource` (`glasses` | `phone`), `speakers` (`all` | `self` | `others`) and `onFrameInfo` for the per-frame audio direction and speaker role (SDK 0.0.14+); `getAudioFrameInfo(event)` reads them from a raw event.
