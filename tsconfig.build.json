@@ -25,7 +25,8 @@
     "web/**/*.tsx",
     "stt/**/*.ts",
     "voice/**/*.ts",
-    "widget/**/*.ts"
+    "widget/**/*.ts",
+    "dynamic-display/**/*.ts"
   ],
   "exclude": [
     "node_modules",

@@ -24,6 +24,7 @@ The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `
 - Development warnings for documented page limits: more than 8 text/list containers, text over 1,000 characters on create/rebuild, lists over 20 items or 64 characters per item.
 - `even-toolkit/widget`: types for Even Hub Widget `manifest.json` / `layout.json` (Even App 2.5.0+), `validateWidgetLayout()`, `validateWidgetManifest()`, `defineWidget()` (validates and returns the files for `public/widget/`), `widgetLines()`, `fitWidgetText()`.
 - `even-toolkit/widget/notify`: `createNotificationQueue()`, a framework-agnostic backend for widget notifications with idempotent acknowledgements, expiry and a pluggable store.
+- `even-toolkit/dynamic-display`: let an AI model choose how to show its answer on the glasses. Eight display tools to pass to any LLM (`display_text`, `display_list`, `display_table`, `display_detail`, `display_chart`, `display_dashboard`, `display_canvas`, `display_image`) with `selectDisplayTools()` and `toAnthropicTools()`; `buildDisplaySystemPrompt()`; `processToolCall()` to turn a tool call into a display state; `renderDisplayState()` to turn the state into a page; and `sendDisplayImages()` for charts, drawings and real photos as image tiles in five image/text layouts.
 
 ### Compatibility
 

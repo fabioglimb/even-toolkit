@@ -409,6 +409,10 @@
       "types": "./dist/stt/providers/deepgram.d.ts",
       "import": "./dist/stt/providers/deepgram.js"
     },
+    "./dynamic-display": {
+      "types": "./dist/dynamic-display/index.d.ts",
+      "import": "./dist/dynamic-display/index.js"
+    },
     "./widget": {
       "types": "./dist/widget/index.d.ts",
       "import": "./dist/widget/index.js"
@@ -426,6 +430,7 @@
     "stt",
     "voice",
     "widget",
+    "dynamic-display",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

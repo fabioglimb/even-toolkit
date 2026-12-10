@@ -388,6 +388,44 @@ const tiles = chartToTiles(canvas); // 3 tiles, 576×100 strip → mainImageTile
 
 Series are told apart by dash pattern, point marker and fill pattern as well as brightness, so charts stay readable on a monochrome display and for colour-blind users. Values and labels are always drawn as text.
 
+## AI Dynamic Display (`even-toolkit/dynamic-display`)
+
+Let an AI model decide how its answer looks on the glasses. Instead of plain text, the model calls one of eight display tools and the toolkit lays the answer out as scrollable text, a list, a table, a split detail card, a chart, a dashboard, a drawing or a real photo.
+
+```ts
+import {
+  selectDisplayTools, buildDisplaySystemPrompt, isDisplayTool,
+  processToolCall, renderDisplayState, needsImageTiles, sendDisplayImages,
+} from 'even-toolkit/dynamic-display'
+
+// 1. Give the model the tools (OpenAI / OpenRouter format; toAnthropicTools() for Anthropic)
+const tools = [...selectDisplayTools(['display_text', 'display_list', 'display_chart']), ...myTools]
+const system = buildDisplaySystemPrompt({
+  intro: 'You are a market assistant on G2 glasses.',
+  additionalContext: 'Watchlist: NVDA, AAPL, MSFT',
+})
+
+// 2. When the model answers with a tool call, turn it into a page
+if (isDisplayTool(call.name)) {
+  const state = processToolCall(call)                       // { mode: 'chart', ... }
+  const page = renderDisplayState(state, 'Market', actionBar, scrollPos)
+  if (needsImageTiles(state.mode, state)) await sendDisplayImages(state)
+}
+```
+
+| Tool | Shows |
+|---|---|
+| `display_text` | Scrollable text |
+| `display_list` | Scrollable list, optional numbering and detail |
+| `display_table` | 2–4 columns |
+| `display_detail` | Header + 2–3 panes |
+| `display_chart` | Bar, line, sparkline or progress, drawn as image tiles |
+| `display_dashboard` | Metrics + optional chart |
+| `display_canvas` | Free drawing from rect / line / circle / text primitives |
+| `display_image` | A real photo, dithered to greyscale, in 5 image/text layouts |
+
+The module is provider-agnostic: it never calls a model itself. Bring your own LLM client and pass tool calls in as `{ id, name, arguments }`.
+
 ## Widgets & Notifications (`even-toolkit/widget`, toolkit 1.8)
 
 Even Hub Widgets put a glanceable Card (352×288) and an Expanded view (576×288) of your app on the glasses Dashboard. They need Even Realities App 2.5.0+ and `min_sdk_version` 0.0.16+ in `app.json`. The phone app polls your HTTPS endpoint and binds the JSON response to the layout's text and image containers.
