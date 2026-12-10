@@ -454,6 +454,29 @@ for (const [name, json] of Object.entries(widget.files)) writeFileSync(`public/w
 
 On your backend, `createNotificationQueue()` from `even-toolkit/widget/notify` implements the notification poll: idempotent acknowledgement of `receivedIds`, one pending event per response, expiry, and the `X-EvenHub-Recipient-Id` header. Use `fitWidgetText()` to keep live text within the 512-byte budget.
 
+## Shared Pass (`even-toolkit/pass`, preview)
+
+Client for the shared paid pass served by even-proxy (`/pass/*`). Preview: the server runs on staging with Stripe in test mode only. Without `baseUrl` the client is disabled and `PassPanel` renders nothing.
+
+```tsx
+import { createPassClient, PASS_STAGING_URL } from 'even-toolkit/pass';
+import { PassPanel } from 'even-toolkit/pass/react';
+
+const pass = createPassClient({
+  baseUrl: PASS_STAGING_URL,          // opt in explicitly; no default server
+  proxyKey: import.meta.env.VITE_PROXY_KEY,
+  app: 'market',
+  returnTo: 'https://even-market.vercel.app/settings', // must be allowlisted on the server
+});
+
+<PassPanel client={pass} />;
+```
+
+- Checkout: a random verifier stays in bridge local storage; the server only sees its SHA-256 and needs the verifier to claim the paid session. On return, `PassPanel` (or `client.completeCheckout()`) strips `pass_session` from the address bar and claims it.
+- Another phone or app: "I already have a pass" sends a 6-digit code to the email used to pay.
+- The device token is kept in local storage and sent only as `Authorization: Bearer`; a 401 forgets it.
+- Labels are English by default; pass `labels` to translate. `usePass(client)` gives the same state for a custom layout.
+
 ## SDK 0.0.9 Support
 
 - Max image size: 288x144
