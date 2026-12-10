@@ -41,18 +41,41 @@ function errorFromResponse(status: number, code: unknown): PassError {
   return new PassError('unavailable', status);
 }
 
+/** A Checkout started on this device and not claimed yet. */
+export interface PendingCheckout {
+  sessionId: string;
+  createdAt: number;
+}
+
+/** Pending checkouts older than this are dropped (the server accepts claims for 48 h). */
+const PENDING_TTL_MS = 48 * 60 * 60 * 1000;
+
 export interface PassClient {
   readonly enabled: boolean;
   /** Is a device token stored? (Says nothing about the pass being active.) */
   hasToken(): Promise<boolean>;
-  /** Create a Checkout Session and return its URL (open it in the same webview). */
+  /**
+   * Create a Checkout Session, remember it (session id + PKCE verifier) and
+   * return the Stripe URL. Stripe returns to the worker's static page unless
+   * a returnTo is given (web apps), so the app claims with claimPending().
+   */
   startCheckout(plan: PassPlan, opts?: { returnTo?: string; turnstileToken?: string }): Promise<string>;
+  /** The checkout waiting to be claimed on this device, if any. */
+  pendingCheckout(): Promise<PendingCheckout | null>;
+  /**
+   * Try to claim the pending checkout once. 'claimed': token stored.
+   * 'waiting': not paid yet, or a temporary error (try again later).
+   * 'none': nothing pending. Throws PassError('device_limit').
+   */
+  claimPending(): Promise<'claimed' | 'waiting' | 'none'>;
+  /** Forget the pending checkout (session id and verifier). */
+  cancelCheckout(): Promise<void>;
   /**
    * After Stripe returns: if `url` carries pass_session, strip it from the
    * address bar and claim it. Returns 'claimed', 'canceled' or 'none'.
    */
   completeCheckout(url?: string): Promise<'claimed' | 'canceled' | 'none'>;
-  /** Claim a paid Checkout Session with the stored verifier. */
+  /** Claim a paid Checkout Session with the stored verifier (web return flow). */
   claim(checkoutSessionId: string): Promise<void>;
   /** Ask for a code by email. Always resolves the same way whether or not the email has a pass. */
   linkStart(email: string, opts?: { turnstileToken?: string }): Promise<void>;
@@ -73,7 +96,7 @@ export function createPassClient(options: PassClientOptions): PassClient {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const prefix = options.storageKey ?? 'even-pass';
   const tokenKey = `${prefix}:token`;
-  const verifierKey = `${prefix}:verifier`;
+  const pendingKey = `${prefix}:pending`;
   const deviceName = (options.deviceName ?? '').slice(0, 40) || undefined;
 
   if (baseUrl && !/^https:\/\/|^http:\/\/localhost(:\d+)?$/.test(baseUrl)) {
@@ -132,10 +155,20 @@ export function createPassClient(options: PassClientOptions): PassClient {
     }
   }
 
-  function returnToOr(value?: string): string {
-    const r = value ?? options.returnTo ?? (typeof location !== 'undefined' ? location.href.split('#')[0] : '');
-    if (!r) throw new PassError('invalid_input');
-    return r;
+  interface StoredPending extends PendingCheckout { verifier: string }
+
+  async function readPending(): Promise<StoredPending | null> {
+    const raw = await storage.get(pendingKey);
+    if (!raw) return null;
+    try {
+      const p = JSON.parse(raw) as Partial<StoredPending>;
+      if (typeof p.verifier !== 'string' || typeof p.createdAt !== 'number' || typeof p.sessionId !== 'string') throw new Error('bad');
+      if (Date.now() - p.createdAt > PENDING_TTL_MS) throw new Error('expired');
+      return p as StoredPending;
+    } catch {
+      await storage.remove(pendingKey);
+      return null;
+    }
   }
 
   const client: PassClient = {
@@ -148,17 +181,40 @@ export function createPassClient(options: PassClientOptions): PassClient {
     async startCheckout(plan, opts = {}) {
       const verifier = newVerifier();
       const claim_challenge = await challengeFor(verifier);
-      // Store before leaving: the page is replaced by Stripe and comes back later.
-      await storage.set(verifierKey, verifier);
-      const r = await request<{ url: string }>('POST', '/pass/checkout', {
+      const r = await request<{ url: string; session_id: string }>('POST', '/pass/checkout', {
         plan,
         app: options.app,
-        return_to: returnToOr(opts.returnTo),
+        return_to: opts.returnTo ?? options.returnTo,
         claim_challenge,
         turnstile_token: opts.turnstileToken,
       });
-      if (typeof r?.url !== 'string' || !r.url.startsWith('https://')) throw new PassError('unavailable');
+      if (typeof r?.url !== 'string' || !r.url.startsWith('https://') || !SESSION_RE.test(r.session_id)) throw new PassError('unavailable');
+      // Stored before the app leaves for Stripe; a new checkout replaces an older one.
+      const pending: StoredPending = { sessionId: r.session_id, verifier, createdAt: Date.now() };
+      await storage.set(pendingKey, JSON.stringify(pending));
       return r.url;
+    },
+
+    async pendingCheckout() {
+      const p = await readPending();
+      return p ? { sessionId: p.sessionId, createdAt: p.createdAt } : null;
+    },
+
+    async claimPending() {
+      const p = await readPending();
+      if (!p) return 'none';
+      try {
+        await client.claim(p.sessionId);
+        return 'claimed';
+      } catch (e) {
+        const code = e instanceof PassError ? e.code : 'unavailable';
+        if (code === 'claim_failed' || code === 'rate_limited' || code === 'network' || code === 'unavailable') return 'waiting';
+        throw e;
+      }
+    },
+
+    async cancelCheckout() {
+      await storage.remove(pendingKey);
     },
 
     async completeCheckout(url) {
@@ -182,15 +238,16 @@ export function createPassClient(options: PassClientOptions): PassClient {
 
     async claim(checkoutSessionId) {
       if (!SESSION_RE.test(checkoutSessionId)) throw new PassError('claim_failed');
-      const verifier = await storage.get(verifierKey);
-      if (!verifier) throw new PassError('claim_failed');
+      const p = await readPending();
+      if (!p || p.sessionId !== checkoutSessionId) throw new PassError('claim_failed');
+      const verifier = p.verifier;
       const r = await request<{ token: string }>('POST', '/pass/claim', {
         checkout_session_id: checkoutSessionId,
         claim_verifier: verifier,
         device_name: deviceName,
       });
       await saveToken(r?.token);
-      await storage.remove(verifierKey);
+      await storage.remove(pendingKey);
     },
 
     async linkStart(email, opts = {}) {
@@ -217,7 +274,7 @@ export function createPassClient(options: PassClientOptions): PassClient {
     },
 
     async portal(returnTo) {
-      const r = await authed<{ url: string }>('POST', '/pass/portal', { return_to: returnToOr(returnTo) });
+      const r = await authed<{ url: string }>('POST', '/pass/portal', { return_to: returnTo ?? options.returnTo });
       if (typeof r?.url !== 'string' || !r.url.startsWith('https://')) throw new PassError('unavailable');
       return r.url;
     },
@@ -234,4 +291,84 @@ export function createPassClient(options: PassClientOptions): PassClient {
     },
   };
   return client;
+}
+
+/**
+ * Poll claimPending() with backoff while a checkout is pending: 5, 10, 20,
+ * then every 30 s (well under the server's 10 claims/min per IP). A failed
+ * claim does not use up the session. checkNow() tries at once (e.g. when the
+ * app returns to the foreground) and restarts the backoff.
+ */
+export interface ClaimPoller {
+  start(): void;
+  checkNow(): Promise<void>;
+  stop(): void;
+  readonly running: boolean;
+}
+
+export interface ClaimPollerOptions {
+  delaysMs?: number[];
+  onClaimed: () => void;
+  /** Nothing pending any more (canceled elsewhere or expired). */
+  onNone?: () => void;
+  onError?: (e: PassError) => void;
+  setTimer?: (fn: () => unknown, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}
+
+export const DEFAULT_CLAIM_DELAYS_MS = [5_000, 10_000, 20_000, 30_000];
+
+export function createClaimPoller(client: Pick<PassClient, 'claimPending'>, o: ClaimPollerOptions): ClaimPoller {
+  const delays = o.delaysMs?.length ? o.delaysMs : DEFAULT_CLAIM_DELAYS_MS;
+  const setT = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearT = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  let attempt = 0;
+  let timer: unknown = null;
+  let running = false;
+  let inFlight = false;
+
+  const schedule = () => {
+    if (!running) return;
+    const ms = delays[Math.min(attempt, delays.length - 1)];
+    attempt += 1;
+    timer = setT(() => { timer = null; return tick(); }, ms);
+  };
+
+  async function tick() {
+    if (!running || inFlight) return;
+    inFlight = true;
+    try {
+      const r = await client.claimPending();
+      if (!running) return;
+      if (r === 'claimed') { poller.stop(); o.onClaimed(); return; }
+      if (r === 'none') { poller.stop(); o.onNone?.(); return; }
+      schedule();
+    } catch (e) {
+      poller.stop();
+      o.onError?.(e instanceof PassError ? e : new PassError('unavailable'));
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  const poller: ClaimPoller = {
+    get running() { return running; },
+    start() {
+      if (running) return;
+      running = true;
+      attempt = 0;
+      schedule();
+    },
+    async checkNow() {
+      if (timer !== null) { clearT(timer); timer = null; }
+      running = true;
+      attempt = 0;
+      await tick();
+    },
+    stop() {
+      running = false;
+      if (timer !== null) { clearT(timer); timer = null; }
+    },
+  };
+  return poller;
 }

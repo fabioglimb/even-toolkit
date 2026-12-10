@@ -12,8 +12,8 @@ import type { PassErrorCode, PassStatus } from './types.js';
 import { usePass, type UsePass, type UsePassOptions } from './usePass.js';
 
 export interface PassPanelLabels {
-  title: string;
-  pitch: string;
+  /** Pitch under the title; gets the pass name and the brand from props. */
+  pitch: (name: string, brand: string) => string;
   haveAPass: string;
   emailPlaceholder: string;
   sendCode: string;
@@ -25,6 +25,11 @@ export interface PassPanelLabels {
   buyCredits: string;
   newHere: string;
   confirming: string;
+  awaitingHint: string;
+  checkPayment: string;
+  cancelPayment: string;
+  terms: string;
+  privacy: string;
   active: string;
   renewsOn: (date: string) => string;
   usage: (used: number, limit: number) => string;
@@ -47,8 +52,7 @@ export interface PassPanelLabels {
 }
 
 export const defaultPassLabels: PassPanelLabels = {
-  title: 'Pass',
-  pitch: 'One pass unlocks the AI features in every F3TCH app. The apps stay free.',
+  pitch: (name, brand) => `One ${name} unlocks the AI features in every ${brand ? `${brand} ` : ''}app. The apps stay free.`,
   haveAPass: 'I already have a pass',
   emailPlaceholder: 'Email used to pay',
   sendCode: 'Send code',
@@ -59,7 +63,12 @@ export const defaultPassLabels: PassPanelLabels = {
   buyMonthly: 'Get the pass (monthly)',
   buyCredits: 'Buy credits',
   newHere: 'New here?',
-  confirming: 'Confirming your payment...',
+  confirming: 'Waiting for your payment...',
+  awaitingHint: 'Finish paying on the Stripe page, then come back here. This updates by itself.',
+  checkPayment: "I've paid, check now",
+  cancelPayment: 'Cancel',
+  terms: 'Terms',
+  privacy: 'Privacy',
   active: 'Active',
   renewsOn: (date) => `Renews on ${date}`,
   usage: (used, limit) => `${used} of ${limit} used this period`,
@@ -90,7 +99,16 @@ export const defaultPassLabels: PassPanelLabels = {
 
 export interface PassPanelProps extends UsePassOptions {
   client: PassClient;
+  /** Product name shown as the title (default "Pass"). */
+  name?: string;
+  /** Brand in the pitch, e.g. the developer name (default none). */
+  brand?: string;
+  /** All texts (English by default): pass the app's own translations. */
   labels?: Partial<PassPanelLabels>;
+  /** Price and period shown on the buy buttons before going to Stripe, e.g. "4,99 € / month". */
+  priceLabels?: { monthly?: string; credits?: string };
+  termsUrl?: string;
+  privacyUrl?: string;
   /** Show the credits option (default true). */
   showCredits?: boolean;
   /** Format a period end date (seconds since epoch). */
@@ -130,13 +148,27 @@ function Notice({ icon, title, hint, action }: { icon: React.ReactNode; title: s
   );
 }
 
-function SignedOut({ s, L, showCredits, err }: { s: UsePass; L: PassPanelLabels; showCredits: boolean; err: string | null }) {
+interface SignedOutProps {
+  s: UsePass; L: PassPanelLabels; showCredits: boolean; err: string | null;
+  name: string; brand: string; prices: PassPanelProps['priceLabels']; termsUrl?: string; privacyUrl?: string;
+}
+
+function BuyLabel({ label, price }: { label: string; price?: string }) {
+  return (
+    <>
+      <span>{label}</span>
+      {price && <span className="text-[13px] tracking-[-0.13px] opacity-70">{price}</span>}
+    </>
+  );
+}
+
+function SignedOut({ s, L, showCredits, err, name, brand, prices, termsUrl, privacyUrl }: SignedOutProps) {
   const [open, setOpen] = React.useState(s.linkStep === 'code_sent');
   const [email, setEmail] = React.useState('');
   const [code, setCode] = React.useState('');
   return (
     <>
-      <p className={text.dim}>{L.pitch}</p>
+      <p className={text.dim}>{L.pitch(name, brand)}</p>
       {!open ? (
         <Button variant="secondary" className="w-full" onClick={() => setOpen(true)} disabled={s.busy}>
           {L.haveAPass}
@@ -163,11 +195,21 @@ function SignedOut({ s, L, showCredits, err }: { s: UsePass; L: PassPanelLabels;
       {err && <p role="alert" className={text.error}>{err}</p>}
       <div className="flex flex-col gap-2 pt-2">
         <span className={text.dim}>{L.newHere}</span>
-        <Button className="w-full" onClick={() => void s.buy('monthly')} disabled={s.busy}>{L.buyMonthly}</Button>
+        <Button className="w-full" onClick={() => void s.buy('monthly')} disabled={s.busy}>
+          <BuyLabel label={L.buyMonthly} price={prices?.monthly} />
+        </Button>
         {showCredits && (
-          <Button variant="secondary" className="w-full" onClick={() => void s.buy('credits')} disabled={s.busy}>{L.buyCredits}</Button>
+          <Button variant="secondary" className="w-full" onClick={() => void s.buy('credits')} disabled={s.busy}>
+            <BuyLabel label={L.buyCredits} price={prices?.credits} />
+          </Button>
         )}
       </div>
+      {(termsUrl || privacyUrl) && (
+        <div className="flex gap-4">
+          {termsUrl && <a className={`${text.dim} underline`} href={termsUrl} target="_blank" rel="noopener noreferrer">{L.terms}</a>}
+          {privacyUrl && <a className={`${text.dim} underline`} href={privacyUrl} target="_blank" rel="noopener noreferrer">{L.privacy}</a>}
+        </div>
+      )}
     </>
   );
 }
@@ -209,19 +251,31 @@ const defaultFormatDate = (sec: number) => new Date(sec * 1000).toLocaleDateStri
 
 /** Settings panel for the shared pass. Renders nothing when the client is disabled. */
 export function PassPanel(props: PassPanelProps) {
-  const { client, labels, showCredits = true, formatDate = defaultFormatDate, className, state, ...hookOptions } = props;
+  const {
+    client, name = 'Pass', brand = '', labels, priceLabels, termsUrl, privacyUrl,
+    showCredits = true, formatDate = defaultFormatDate, className, state, ...hookOptions
+  } = props;
   const live = usePass(client, { ...hookOptions, completeOnMount: state ? false : hookOptions.completeOnMount });
   const s = state ?? live;
   const L = { ...defaultPassLabels, ...labels, errors: { ...defaultPassLabels.errors, ...labels?.errors } };
   if (s.phase === 'disabled') return null;
 
   let body: React.ReactNode;
-  if (s.phase === 'loading' || s.phase === 'awaiting_payment') {
+  if (s.phase === 'loading') {
+    body = <div className="py-2"><Loading size={20} /></div>;
+  } else if (s.phase === 'awaiting_payment' && s.error !== 'device_limit') {
     body = (
-      <div className="flex items-center gap-3 py-2">
-        <Loading size={20} />
-        <span className={text.dim}>{s.phase === 'awaiting_payment' ? L.confirming : ''}</span>
-      </div>
+      <>
+        <div className="flex items-center gap-3 py-2">
+          <Loading size={20} />
+          <span className={text.body}>{L.confirming}</span>
+        </div>
+        <p className={text.dim}>{L.awaitingHint}</p>
+        <div className="flex flex-col gap-2 pt-2">
+          <Button variant="secondary" className="w-full" onClick={() => void s.checkPayment()} disabled={s.busy}>{L.checkPayment}</Button>
+          <Button variant="ghost" className="w-full" onClick={() => void s.cancelPayment()} disabled={s.busy}>{L.cancelPayment}</Button>
+        </div>
+      </>
     );
   } else if (s.error === 'device_limit') {
     body = (
@@ -248,11 +302,13 @@ export function PassPanel(props: PassPanelProps) {
   }
 
   const err = (s.error && s.error !== 'device_limit' && s.phase !== 'error' ? L.errors[s.error] : null) ?? null;
-  if (body === null) body = <SignedOut s={s} L={L} showCredits={showCredits} err={err} />;
-  const signedOut = !s.status && s.phase !== 'error' && s.error !== 'device_limit' && s.phase !== 'loading' && s.phase !== 'awaiting_payment';
+  const signedOut = body === null;
+  if (body === null) {
+    body = <SignedOut s={s} L={L} showCredits={showCredits} err={err} name={name} brand={brand} prices={priceLabels} termsUrl={termsUrl} privacyUrl={privacyUrl} />;
+  }
   return (
     <Card className={cn('flex flex-col gap-3', className)}>
-      <Header title={L.title} badge={badgeFor(s.status, L)} />
+      <Header title={name} badge={badgeFor(s.status, L)} />
       {body}
       {err && !signedOut && <p role="alert" className={text.error}>{err}</p>}
     </Card>

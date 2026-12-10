@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createPassClient, memoryPassStorage, PassError, hasCheckoutReturn } from '../dist/pass/index.js';
+import { createPassClient, createClaimPoller, memoryPassStorage, PassError, hasCheckoutReturn } from '../dist/pass/index.js';
 
 const BASE = 'https://pass.example.test';
 const TOKEN = 'T'.repeat(43);
@@ -47,12 +47,15 @@ test('only https (or localhost) base URLs are accepted', () => {
   createPassClient({ baseUrl: 'http://localhost:8787', app: 'x', storage: memoryPassStorage() });
 });
 
+const pendingOf = (storage) => JSON.parse(storage.data.get('even-pass:pending') ?? 'null');
+
 test('checkout sends a S256 challenge of a stored verifier, never the verifier', async () => {
-  const { client, fetch, storage } = setup({ 'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/c/pay/x' }] });
+  const { client, fetch, storage } = setup({ 'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/c/pay/x', session_id: SESSION }] });
   const url = await client.startCheckout('monthly');
   assert.equal(url, 'https://checkout.stripe.com/c/pay/x');
-  const verifier = storage.data.get('even-pass:verifier');
+  const { verifier, sessionId } = pendingOf(storage);
   assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(sessionId, SESSION);
   const { body, headers, init } = fetch.calls[0];
   assert.equal(body.claim_challenge, createHash('sha256').update(verifier).digest('base64url'));
   assert.deepEqual([body.plan, body.app, body.return_to], ['monthly', 'market', 'https://even-market.vercel.app/pass']);
@@ -64,25 +67,101 @@ test('checkout sends a S256 challenge of a stored verifier, never the verifier',
   assert.equal(init.cache, 'no-store');
 });
 
-test('a non-https checkout URL from the server is refused', async () => {
-  const { client } = setup({ 'POST /pass/checkout': () => [200, { url: 'javascript:alert(1)' }] });
-  await assert.rejects(client.startCheckout('credits'), { code: 'unavailable' });
+test('a non-https checkout URL or a bad session id from the server is refused and nothing is stored', async () => {
+  for (const r of [{ url: 'javascript:alert(1)', session_id: SESSION }, { url: 'https://checkout.stripe.com/x', session_id: '../x' }]) {
+    const { client, storage } = setup({ 'POST /pass/checkout': () => [200, r] });
+    await assert.rejects(client.startCheckout('credits'), { code: 'unavailable' });
+    assert.equal(storage.data.size, 0);
+  }
+});
+
+test('without returnTo the checkout body has no return_to (server returns to its static page)', async () => {
+  const { client, fetch } = setup({ 'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x', session_id: SESSION }] }, { returnTo: undefined });
+  await client.startCheckout('monthly');
+  assert.equal('return_to' in fetch.calls[0].body, false);
+});
+
+test('polling: claim fails twice (not paid yet), then succeeds; backoff 5, 10, 20 s', async () => {
+  let n = 0;
+  const { client, fetch, storage } = setup({
+    'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x', session_id: SESSION }],
+    'POST /pass/claim': () => (++n < 3 ? [400, { error: 'claim_failed' }] : [200, { token: TOKEN }]),
+  });
+  await client.startCheckout('monthly');
+  const timers = [];
+  let claimed = 0;
+  const poller = createClaimPoller(client, {
+    onClaimed: () => { claimed++; },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+  poller.start();
+  for (let i = 0; i < 3; i++) await timers[i].fn();
+  assert.deepEqual(timers.map((t) => t.ms), [5000, 10000, 20000]);
+  assert.equal(claimed, 1);
+  assert.equal(poller.running, false);
+  assert.equal(fetch.calls.filter((c) => c.url.endsWith('/pass/claim')).length, 3);
+  assert.equal(storage.data.get('even-pass:token'), TOKEN);
+  assert.equal(storage.data.has('even-pass:pending'), false);
+  // Every claim carried the same session id and the verifier.
+  const claims = fetch.calls.filter((c) => c.url.endsWith('/pass/claim'));
+  assert.ok(claims.every((c) => c.body.checkout_session_id === SESSION && c.body.claim_verifier.length === 43));
+});
+
+test('polling: backoff keeps 30 s after the list; checkNow restarts it; device_limit stops', async () => {
+  const answers = [[400, { error: 'claim_failed' }], [400, { error: 'claim_failed' }], [400, { error: 'claim_failed' }], [400, { error: 'claim_failed' }], [400, { error: 'claim_failed' }], [409, { error: 'device_limit' }]];
+  const { client } = setup({
+    'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x', session_id: SESSION }],
+    'POST /pass/claim': () => answers.shift(),
+  });
+  await client.startCheckout('monthly');
+  const timers = [];
+  let err = null;
+  const poller = createClaimPoller(client, { onClaimed() {}, onError: (e) => { err = e.code; }, setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {} });
+  poller.start();
+  for (let i = 0; i < 5; i++) await timers[i].fn();
+  assert.deepEqual(timers.map((t) => t.ms), [5000, 10000, 20000, 30000, 30000, 30000]);
+  await poller.checkNow();
+  assert.equal(err, 'device_limit');
+  assert.equal(poller.running, false);
+  assert.ok(await client.pendingCheckout(), 'pending kept so the user can retry after freeing a device');
+});
+
+test('cancel clears the session id and the verifier; claimPending then reports none', async () => {
+  const { client, storage } = setup({ 'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x', session_id: SESSION }] });
+  await client.startCheckout('monthly');
+  assert.equal((await client.pendingCheckout()).sessionId, SESSION);
+  await client.cancelCheckout();
+  assert.equal(storage.data.has('even-pass:pending'), false);
+  assert.equal(await client.pendingCheckout(), null);
+  assert.equal(await client.claimPending(), 'none');
+  let none = 0;
+  const poller = createClaimPoller(client, { onClaimed() {}, onNone: () => { none++; }, setTimer: () => 1, clearTimer: () => {} });
+  await poller.checkNow();
+  assert.equal(none, 1);
+});
+
+test('a pending checkout older than 48 h is dropped', async () => {
+  const storage = memoryPassStorage({ 'even-pass:pending': JSON.stringify({ sessionId: SESSION, verifier: 'v'.repeat(43), createdAt: Date.now() - 49 * 3600e3 }) });
+  const client = createPassClient({ baseUrl: BASE, app: 'x', storage, fetch: async () => { throw new Error('no call expected'); } });
+  assert.equal(await client.pendingCheckout(), null);
+  assert.equal(storage.data.has('even-pass:pending'), false);
 });
 
 test('returning from Checkout claims with the verifier, stores the token, forgets the verifier', async () => {
   const { client, fetch, storage } = setup({
-    'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x' }],
+    'POST /pass/checkout': () => [200, { url: 'https://checkout.stripe.com/x', session_id: SESSION }],
     'POST /pass/claim': (b) => [200, { token: TOKEN, active: true, plan: 'monthly' }],
   });
   await client.startCheckout('monthly');
-  const verifier = storage.data.get('even-pass:verifier');
+  const { verifier } = pendingOf(storage);
   assert.equal(hasCheckoutReturn(`https://app/x?pass_session=${SESSION}`), true);
   assert.equal(hasCheckoutReturn('https://app/x?a=1'), false);
   assert.equal(await client.completeCheckout(`https://app/pass?tab=1&pass_session=${SESSION}`), 'claimed');
   const claim = fetch.calls[1];
   assert.deepEqual(claim.body, { checkout_session_id: SESSION, claim_verifier: verifier, device_name: 'iPhone' });
   assert.equal(storage.data.get('even-pass:token'), TOKEN);
-  assert.equal(storage.data.has('even-pass:verifier'), false);
+  assert.equal(storage.data.has('even-pass:pending'), false);
   assert.equal(await client.hasToken(), true);
   assert.equal(await client.completeCheckout('https://app/pass?pass_cancel=1'), 'canceled');
   assert.equal(await client.completeCheckout('https://app/pass'), 'none');
@@ -127,7 +206,7 @@ test('server errors map to fixed codes', async () => {
     [401, 'invalid_code', (c) => c.linkVerify('a@b.co', '123456')],
     [429, 'rate_limited', (c) => c.linkStart('a@b.co')],
     [503, 'unavailable', (c) => c.linkStart('a@b.co')],
-    [400, 'claim_failed', async (c, s) => { await s.set('even-pass:verifier', 'v'.repeat(43)); return c.claim(SESSION); }],
+    [400, 'claim_failed', async (c, s) => { await s.set('even-pass:pending', JSON.stringify({ sessionId: SESSION, verifier: 'v'.repeat(43), createdAt: Date.now() })); return c.claim(SESSION); }],
   ];
   for (const [status, code, fn] of cases) {
     const error = status === 401 ? 'invalid_code' : status === 400 ? 'claim_failed' : 'x';
@@ -162,4 +241,13 @@ test('logout forgets the token even when the server cannot be reached', async ()
   const client = createPassClient({ baseUrl: BASE, app: 'x', storage, fetch: async () => { throw new TypeError('offline'); } });
   await client.logout();
   assert.equal(storage.data.has('even-pass:token'), false);
+});
+
+test('claimPending: network errors and rate limits mean waiting, not failure', async () => {
+  const storage = memoryPassStorage({ 'even-pass:pending': JSON.stringify({ sessionId: SESSION, verifier: 'v'.repeat(43), createdAt: Date.now() }) });
+  const offline = createPassClient({ baseUrl: BASE, app: 'x', storage, fetch: async () => { throw new TypeError('offline'); } });
+  assert.equal(await offline.claimPending(), 'waiting');
+  const limited = createPassClient({ baseUrl: BASE, app: 'x', storage, fetch: async () => new Response('{"error":"too_many_requests"}', { status: 429 }) });
+  assert.equal(await limited.claimPending(), 'waiting');
+  assert.ok(await limited.pendingCheckout());
 });

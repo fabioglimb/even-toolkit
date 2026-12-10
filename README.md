@@ -466,13 +466,21 @@ const pass = createPassClient({
   baseUrl: PASS_STAGING_URL,          // opt in explicitly; no default server
   proxyKey: import.meta.env.VITE_PROXY_KEY,
   app: 'market',
-  returnTo: 'https://even-market.vercel.app/settings', // must be allowlisted on the server
 });
 
-<PassPanel client={pass} />;
+<PassPanel
+  client={pass}
+  name="Pass"
+  brand="F3TCH"
+  labels={italianLabels}                       // every string; English by default
+  priceLabels={{ monthly: '4,99 € / mese' }}   // shown before going to Stripe
+  termsUrl="https://example.com/terms"
+  privacyUrl="https://example.com/privacy"
+/>;
 ```
 
-- Checkout: a random verifier stays in bridge local storage; the server only sees its SHA-256 and needs the verifier to claim the paid session. On return, `PassPanel` (or `client.completeCheckout()`) strips `pass_session` from the address bar and claims it.
+- Checkout: a random verifier and the Checkout Session id stay in bridge local storage; the server only sees the verifier's SHA-256 and needs the verifier to claim. Stripe returns to a static page of the server ("go back to the app"), so nothing depends on Stripe returning into the Even webview and no session id appears in a URL. While a checkout is pending the panel shows "I've paid, check now" / "Cancel" and claims with backoff (5, 10, 20, then every 30 s, and at once when the app returns to the foreground): `createClaimPoller(client, ...)` does the same outside React.
+- Web apps can pass an allowlisted `returnTo`; then `client.completeCheckout()` (run by the panel on mount) strips `pass_session` from the address bar and claims it.
 - Another phone or app: "I already have a pass" sends a 6-digit code to the email used to pay.
 - The device token is kept in local storage and sent only as `Authorization: Bearer`; a 401 forgets it.
 - Labels are English by default; pass `labels` to translate. `usePass(client)` gives the same state for a custom layout.
