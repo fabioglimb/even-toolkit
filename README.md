@@ -332,6 +332,128 @@ Automatically detects the best audio source:
 
 ---
 
+## SDK 0.0.12 – 0.0.16 Features (toolkit 1.8)
+
+Everything below is opt-in. Apps on older SDK or Even App versions keep working: the extra fields are ignored by older hosts. The toolkit's peer dependency stays `>=0.0.11`, so to get the SDK-side improvements (LZ4 image transfer, the timer fix) install SDK 0.0.16 in your app.
+
+| even_hub_sdk | Min Even App | What it adds |
+| --- | --- | --- |
+| 0.0.11 | — | Location, album/camera, mic source |
+| 0.0.12 | — | `zOrderIndex`, LZ4 image transfer |
+| 0.0.13 | 2.2.6 | Min app version stamped at pack time |
+| 0.0.14 | 2.2.9 | Contextual menu, long press, text brightness, audio direction/speaker role |
+| 0.0.15 | 2.2.10 | Long press keeps its input source |
+| 0.0.16 | 2.2.10 (Widgets/Notifications: 2.5.0) | Timer callback fix; required for Widgets |
+
+| Feature | Needs | Toolkit API |
+| --- | --- | --- |
+| Contextual menu | SDK 0.0.14, Even App 2.2.9 | `menu`, `onMenuItem` in `useGlasses`; `bridge.setMenu()`; `GlassesSdk.setMenu()` |
+| Long press + release | SDK 0.0.14 (source: 0.0.15) | `onLongPress` in `useGlasses`; `getLongPress(event)` |
+| Text brightness 0–4 | SDK 0.0.14 | `textElement.setBrightness(level)` |
+| Container z-order | SDK 0.0.12 | `element.setZOrder(n)` (all elements of a page, unique values) |
+| Mic source + speaker role | SDK 0.0.11 / 0.0.14 | `new GlassBridgeSource({ micSource, speakers })` |
+| Audio direction + speaker role per frame | SDK 0.0.14 | `new GlassBridgeSource({ onFrameInfo })`, `getAudioFrameInfo(event)` |
+| Faster image updates (LZ4) | SDK 0.0.12 | Automatic: install `@evenrealities/even_hub_sdk` 0.0.12 or newer in your app |
+| Rejected renders | SDK 0.0.12 validation | `GlassesSdk.onRenderFailure(cb)` |
+| Launch source | SDK 0.0.8 | `onLaunchSource` in `useGlasses` |
+| IMU samples | SDK 0.0.8 | `onImu` in `useGlasses`, `getImuData(event)` |
+
+```tsx
+useGlasses({
+  // ...
+  menu: (screen) => screen === 'step'
+    ? [{ id: 1, label: 'Pause timer' }, { id: 2, label: 'Next step' }]
+    : null,
+  onMenuItem: (id, nav) => { if (id === 2) nextStep(); return nav; },
+  onLongPress: ({ phase, source }) => { if (phase === 'start' && source === 'ring') startVoice(); },
+  onForegroundChange: (state) => { /* 'exit' also fires when the menu opens */ },
+});
+```
+
+The glasses clear custom menu items on every page rebuild that omits them, so the toolkit re-sends the current menu on every rebuild for you. Menus hold at most 10 items, labels at most 32 UTF-8 bytes; the OS always adds Display off, Brightness and Close, so don't add your own exit item. Users open the menu with a tap followed by a long press.
+
+## Glasses Charts (`even-toolkit/glass-charts`)
+
+Bar, line, sparkline and ring charts drawn for the 16-level G2 display, then cut into image tiles.
+
+```ts
+import { drawGlassBarChart, chartToTiles } from 'even-toolkit/glass-charts';
+
+const canvas = drawGlassBarChart(
+  [{ label: 'Mon', value: 12 }, { label: 'Tue', value: 30 }, { label: 'Wed', value: 22 }],
+  { title: 'Workout (min)', highlight: 1 },
+);
+const tiles = chartToTiles(canvas); // 3 tiles, 576×100 strip → mainImageTiles or hub.sendImage()
+```
+
+Series are told apart by dash pattern, point marker and fill pattern as well as brightness, so charts stay readable on a monochrome display and for colour-blind users. Values and labels are always drawn as text.
+
+## AI Dynamic Display (`even-toolkit/dynamic-display`)
+
+Let an AI model decide how its answer looks on the glasses. Instead of plain text, the model calls one of eight display tools and the toolkit lays the answer out as scrollable text, a list, a table, a split detail card, a chart, a dashboard, a drawing or a real photo.
+
+```ts
+import {
+  selectDisplayTools, buildDisplaySystemPrompt, isDisplayTool,
+  processToolCall, renderDisplayState, needsImageTiles, sendDisplayImages,
+} from 'even-toolkit/dynamic-display'
+
+// 1. Give the model the tools (OpenAI / OpenRouter format; toAnthropicTools() for Anthropic)
+const tools = [...selectDisplayTools(['display_text', 'display_list', 'display_chart']), ...myTools]
+const system = buildDisplaySystemPrompt({
+  intro: 'You are a market assistant on G2 glasses.',
+  additionalContext: 'Watchlist: NVDA, AAPL, MSFT',
+})
+
+// 2. When the model answers with a tool call, turn it into a page
+if (isDisplayTool(call.name)) {
+  const state = processToolCall(call)                       // { mode: 'chart', ... }
+  const page = renderDisplayState(state, 'Market', actionBar, scrollPos)
+  if (needsImageTiles(state.mode, state)) await sendDisplayImages(state)
+}
+```
+
+| Tool | Shows |
+|---|---|
+| `display_text` | Scrollable text |
+| `display_list` | Scrollable list, optional numbering and detail |
+| `display_table` | 2–4 columns |
+| `display_detail` | Header + 2–3 panes |
+| `display_chart` | Bar, line, sparkline or progress, drawn as image tiles |
+| `display_dashboard` | Metrics + optional chart |
+| `display_canvas` | Free drawing from rect / line / circle / text primitives |
+| `display_image` | A real photo, dithered to greyscale, in 5 image/text layouts |
+
+The module is provider-agnostic: it never calls a model itself. Bring your own LLM client and pass tool calls in as `{ id, name, arguments }`.
+
+## Widgets & Notifications (`even-toolkit/widget`, toolkit 1.8)
+
+Even Hub Widgets put a glanceable Card (352×288) and an Expanded view (576×288) of your app on the glasses Dashboard. They need Even Realities App 2.5.0+ and `min_sdk_version` 0.0.16+ in `app.json`. The phone app polls your HTTPS endpoint and binds the JSON response to the layout's text and image containers.
+
+```ts
+// scripts/widget.ts: run before `vite build`
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { defineWidget } from 'even-toolkit/widget';
+
+const widget = defineWidget({
+  layout: { card: { containerTotalNum: 1, textObject: [{ containerID: 1, containerName: 'status', xPosition: 16, yPosition: 16, width: 320, height: 84 }] },
+            expanded: { containerTotalNum: 1, textObject: [{ containerID: 1, containerName: 'status', xPosition: 24, yPosition: 16, width: 528, height: 252 }] } },
+  manifest: {
+    layout: 'layout.json',
+    data: { interval: 120, endpoint: 'https://api.example.com/status',
+            request: { method: 'GET', url: 'https://api.example.com/status' },
+            responseMap: { status: '$.status' } },
+    bindings: { status: { from: 'data.status' } },
+    notify: { interval: 60, endpoint: 'https://api.example.com/notify' },
+  },
+}); // throws with every error (canvas bounds, container counts, intervals, bindings…)
+
+mkdirSync('public/widget', { recursive: true });
+for (const [name, json] of Object.entries(widget.files)) writeFileSync(`public/widget/${name}`, json);
+```
+
+On your backend, `createNotificationQueue()` from `even-toolkit/widget/notify` implements the notification poll: idempotent acknowledgement of `receivedIds`, one pending event per response, expiry, and the `X-EvenHub-Recipient-Id` header. Use `fitWidgetText()` to keep live text within the 512-byte budget.
+
 ## SDK 0.0.9 Support
 
 - Max image size: 288x144

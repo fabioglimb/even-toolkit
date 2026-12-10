@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { cn } from '../utils/cn';
-import { IcStatusCheckbox, IcStatusSelectedBox } from '../icons/svg-icons';
+import { cn } from '../utils/cn.js';
+import { IcStatusCheckbox, IcStatusSelectedBox } from '../icons/svg-icons.js';
 
 interface MultiSelectOption {
   value: string;

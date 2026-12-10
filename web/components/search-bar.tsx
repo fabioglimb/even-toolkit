@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { cn } from '../utils/cn';
-import { IcGuideSearch } from '../icons/svg-icons';
+import { cn } from '../utils/cn.js';
+import { IcGuideSearch } from '../icons/svg-icons.js';
 
 interface SearchBarProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
   value: string;

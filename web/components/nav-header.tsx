@@ -1,4 +1,4 @@
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 import type { ReactNode } from 'react';
 
 interface NavHeaderProps {

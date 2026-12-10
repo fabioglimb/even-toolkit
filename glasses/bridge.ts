@@ -1,16 +1,21 @@
-import { GlassesSdk, type GlassesPage, type GlassesTextElement } from './sdk-wrapper';
+import { GlassesSdk, type GlassesPage, type GlassesTextElement } from './sdk-wrapper.js';
 import {
   RebuildPageContainer,
   ImageContainerProperty,
   ImageRawDataUpdate,
   TextContainerProperty,
   TextContainerUpgrade,
+  ImuReportPace,
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { DISPLAY_W, DISPLAY_H, CHART_TEXT, CHART_SCROLL, IMAGE_TILES, SPLIT_HEADER, SPLIT_LEFT, SPLIT_RIGHT } from './layout';
-import type { PageMode, SplitLayout } from './types';
-import { notifyTextUpdate } from './gestures';
+import { DISPLAY_W, DISPLAY_H, CHART_TEXT, CHART_SCROLL, IMAGE_TILES, SPLIT_HEADER, SPLIT_LEFT, SPLIT_RIGHT } from './layout.js';
+import type { PageMode, SplitLayout, StackBlock } from './types.js';
+import { notifyTextUpdate } from './gestures.js';
+import { type GlassMenuItem, toMenuObject } from './menu.js';
+
+/** Text blocks per stack page (plus the input overlay). */
+const MAX_STACK_BLOCKS = 6;
 
 function noBorder(el: GlassesTextElement): GlassesTextElement {
   return el.setBorder(b => b.setWidth(0).setColor('0').setRadius(0));
@@ -26,6 +31,7 @@ export class EvenHubBridge {
   /** Raw EvenHub SDK bridge — exposed for STT audio control */
   rawBridge: EvenAppBridge | null = null;
   private _currentMode: PageMode | null = null;
+  private lastStackKey = '';
   private _pageReady = false;
 
   // ── SDK-managed pages ──
@@ -267,7 +273,7 @@ export class EvenHubBridge {
         xOffset += w;
       }
 
-      await this.rawBridge.rebuildPageContainer(
+      await this.rawRebuild(
         new RebuildPageContainer({
           containerTotalNum: textObjects.length,
           textObject: textObjects,
@@ -297,6 +303,91 @@ export class EvenHubBridge {
     this._currentMode = 'split';
   }
 
+  // ── Stack page (full-width blocks top to bottom, per-block brightness) ──
+
+  private resolveStack(blocks: StackBlock[]): { blocks: StackBlock[]; heights: number[]; key: string } {
+    const list = blocks.slice(0, MAX_STACK_BLOCKS);
+    if (blocks.length > MAX_STACK_BLOCKS) {
+      console.warn(`[EvenHubBridge] stack page: ${blocks.length} blocks, only the first ${MAX_STACK_BLOCKS} are shown.`);
+    }
+    const heights: number[] = [];
+    let used = 0;
+    list.forEach((b, i) => {
+      const last = i === list.length - 1;
+      const natural = b.height ?? b.text.split('\n').length * 27 + 4;
+      const h = last ? Math.max(28, DISPLAY_H - used) : Math.max(28, Math.min(natural, DISPLAY_H - used - 28 * (list.length - 1 - i)));
+      heights.push(h);
+      used += h;
+    });
+    const key = list.map((b, i) => `${heights[i]}:${b.brightness ?? '-'}`).join('|');
+    return { blocks: list, heights, key };
+  }
+
+  /**
+   * Show a page of full-width text blocks stacked top to bottom. Each block is
+   * its own container, so it can have its own brightness (dim status lines,
+   * bright main data). An invisible full-screen container captures input.
+   */
+  async showStackPage(blocks: StackBlock[]): Promise<void> {
+    if (!this._pageReady) return;
+    const resolved = this.resolveStack(blocks);
+
+    if (this.rawBridge) {
+      await this.sdk.renderPage(this.chartDummyPage);
+      const textObjects: TextContainerProperty[] = [
+        new TextContainerProperty({
+          containerID: 1, containerName: 'overlay',
+          xPosition: 0, yPosition: 0, width: DISPLAY_W, height: DISPLAY_H,
+          borderWidth: 0, borderColor: 0, paddingLength: 0,
+          content: '', isEventCapture: 1,
+        }),
+      ];
+      let y = 0;
+      resolved.blocks.forEach((b, i) => {
+        textObjects.push(TextContainerProperty.fromJson({
+          containerID: 6 + i, containerName: `stack-${i}`,
+          xPosition: 0, yPosition: y, width: DISPLAY_W, height: resolved.heights[i],
+          borderWidth: 0, borderColor: 0, paddingLength: 0,
+          content: b.text, isEventCapture: 0,
+          ...(b.brightness !== undefined ? { textColor: b.brightness } : {}),
+        }));
+        y += resolved.heights[i]!;
+      });
+      await this.rawRebuild(
+        new RebuildPageContainer({ containerTotalNum: textObjects.length, textObject: textObjects, imageObject: [] }),
+      );
+      this.lastStackKey = resolved.key;
+      this._currentMode = 'stack';
+      return;
+    }
+
+    // No raw bridge (very old SDK): one text page, no brightness.
+    await this.showTextPage(resolved.blocks.map((b) => b.text).join('\n'));
+    this._currentMode = 'stack';
+  }
+
+  async updateStackPage(blocks: StackBlock[]): Promise<void> {
+    if (!this._pageReady) return;
+    if (!this.rawBridge) {
+      await this.updateText(blocks.slice(0, MAX_STACK_BLOCKS).map((b) => b.text).join('\n'));
+      return;
+    }
+    const resolved = this.resolveStack(blocks);
+    if (this._currentMode !== 'stack' || this.lastStackKey !== resolved.key || this.rawMenuStale()) {
+      await this.showStackPage(blocks);
+      return;
+    }
+    notifyTextUpdate();
+    await Promise.all(resolved.blocks.map((b, i) =>
+      this.rawBridge!.textContainerUpgrade(
+        new TextContainerUpgrade({
+          containerID: 6 + i, containerName: `stack-${i}`,
+          contentOffset: 0, contentLength: 2000, content: b.text,
+        }),
+      ),
+    ));
+  }
+
   async updateSplitPage(header: string, leftOrPanes: string | string[], rightOrLayout?: string | SplitLayout, layout?: SplitLayout): Promise<void> {
     if (!this._pageReady) return;
 
@@ -312,7 +403,7 @@ export class EvenHubBridge {
 
     if (this.rawBridge) {
       const resolved = this.resolveSplitLayout(resolvedLayout, panes.length);
-      if (this._currentMode !== 'split' || this.lastSplitLayoutKey !== resolved.key) {
+      if (this._currentMode !== 'split' || this.lastSplitLayoutKey !== resolved.key || this.rawMenuStale()) {
         await this.showSplitPage(header, leftOrPanes, rightOrLayout, layout);
         return;
       }
@@ -395,7 +486,7 @@ export class EvenHubBridge {
     // Extra tiles (e.g. splash "Loading...") overlap with text area — cleared with black on transition.
     const textY = tiles.length > 0 ? tiles[0]!.y + tiles[0]!.h : 0;
 
-    await this.rawBridge.rebuildPageContainer(
+    await this.rawRebuild(
       new RebuildPageContainer({
         containerTotalNum: 2 + tiles.length,
         textObject: [
@@ -424,8 +515,24 @@ export class EvenHubBridge {
     this._lastMainText = menuText;
   }
 
+  /** @deprecated Renamed to `switchToMainLayout` in 1.8. */
+  switchToHomeLayout(menuText: string, imageTiles?: { id: number; name: string; x: number; y: number; w: number; h: number }[]): Promise<boolean> {
+    return this.switchToMainLayout(menuText, imageTiles);
+  }
+
+  /** @deprecated Renamed to `showMainPage` in 1.8. */
+  showHomePage(menuText: string, imageTiles?: { id: number; name: string; x: number; y: number; w: number; h: number }[]): Promise<void> {
+    return this.showMainPage(menuText, imageTiles);
+  }
+
+  /** @deprecated Renamed to `updateMainText` in 1.8. */
+  updateHomeText(content: string): Promise<void> {
+    return this.updateMainText(content);
+  }
+
   async updateMainText(content: string): Promise<void> {
     if (!this.rawBridge || !this._pageReady || this._currentMode !== 'main') return;
+    await this.applyPendingRawMenu();
     if (content === this._lastMainText) return;
     this._lastMainText = content;
     notifyTextUpdate();
@@ -452,7 +559,7 @@ export class EvenHubBridge {
     if (!this.rawBridge || !this._pageReady) return;
     if (this._currentMode === 'chart') return;
     await this.sdk.renderPage(this.chartDummyPage);
-    await this.rawBridge.rebuildPageContainer(
+    await this.rawRebuild(
       new RebuildPageContainer({
         containerTotalNum: 2 + IMAGE_TILES.length,
         textObject: [
@@ -485,6 +592,7 @@ export class EvenHubBridge {
 
   async updateChartText(content: string): Promise<void> {
     if (!this.rawBridge || !this._pageReady || this._currentMode !== 'chart') return;
+    await this.applyPendingRawMenu();
     if (content === this._lastChartText) return;
     this._lastChartText = content;
     notifyTextUpdate();
@@ -500,24 +608,96 @@ export class EvenHubBridge {
 
   async sendImage(containerID: number, containerName: string, pngBytes: Uint8Array): Promise<void> {
     if (!this.rawBridge || !this._pageReady || this._currentMode === 'text' || this._currentMode === 'columns' || this._currentMode === 'split' || pngBytes.length === 0) return;
-    await this.rawBridge.updateImageRawData(
+    const result = await this.rawBridge.updateImageRawData(
       new ImageRawDataUpdate({ containerID, containerName, imageData: pngBytes }),
     );
+    // 'success' only means accepted; anything else (size, gray4 conversion, send) is a real failure.
+    if (typeof result === 'string' && result !== 'success') {
+      GlassesSdk.reportRenderFailure({ pageId: `image:${containerName}`, operation: 'image', result });
+    }
+  }
+
+  // ── Raw rebuilds (split / main / chart) ──
+
+  private lastRawPage: RebuildPageContainer | null = null;
+  private rawMenuKey = 'null';
+
+  private isRawMode(): boolean {
+    const mode = this._currentMode;
+    return !!this.rawBridge && !!this.lastRawPage && (mode === 'main' || mode === 'chart' || mode === 'split' || mode === 'stack');
+  }
+
+  /** True when a raw page is on screen with an outdated contextual menu. */
+  private rawMenuStale(): boolean {
+    return this.isRawMode() && JSON.stringify(GlassesSdk.menu) !== this.rawMenuKey;
+  }
+
+  private async applyPendingRawMenu(): Promise<void> {
+    if (this.rawMenuStale()) await this.rawRebuild(this.lastRawPage!);
+  }
+
+  /** Rebuild with the current contextual menu attached, and report rejections. */
+  private async rawRebuild(page: RebuildPageContainer): Promise<boolean> {
+    if (!this.rawBridge) return false;
+    this.lastRawPage = page;
+    const menu = GlassesSdk.menu;
+    this.rawMenuKey = JSON.stringify(menu);
+    const payload = menu && menu.length > 0
+      ? RebuildPageContainer.fromJson({ ...page, menuObject: toMenuObject(menu) })
+      : page;
+    const result = await this.rawBridge.rebuildPageContainer(payload);
+    if (result === false) {
+      GlassesSdk.reportRenderFailure({ pageId: `raw:${this._currentMode ?? 'unknown'}`, operation: 'rebuild', result });
+    }
+    return result;
+  }
+
+  // ── Contextual menu (SDK 0.0.14+, Even App 2.2.9+) ──
+
+  /**
+   * Set the glasses contextual menu (opened with tap + long press) and apply it
+   * to the page on screen. Selections arrive as `menuItemClickEvent`; use
+   * `getMenuItemClick(event)` from 'even-toolkit/menu' or `onMenuItem` in useGlasses.
+   * Pass null to keep only the system items. Returns false if the menu is invalid.
+   */
+  async setMenu(items: GlassMenuItem[] | null): Promise<boolean> {
+    const prev = JSON.stringify(GlassesSdk.menu);
+    if (!GlassesSdk.setMenu(items)) return false;
+    if (!this._pageReady || prev === JSON.stringify(items)) return true;
+    const mode = this._currentMode;
+    if (this.isRawMode()) {
+      await this.applyPendingRawMenu();
+    } else if (mode === 'text') {
+      await this.sdk.renderPage(this.textPage);
+    } else if (mode === 'columns') {
+      await this.sdk.renderPage(this.columnPage);
+    } else if (mode === 'split') {
+      await this.sdk.renderPage(this.splitPage);
+    }
+    return true;
   }
 
   // ── IMU ──
 
-  async imuEnable(): Promise<void> {
+  async imuEnable(pace: ImuReportPace = ImuReportPace.P100): Promise<void> {
     if (!this.rawBridge) return;
     try {
-      await (this.rawBridge as any).callEvenApp('imuControl', { isOpen: true });
+      if (typeof this.rawBridge.imuControl === 'function') {
+        await this.rawBridge.imuControl(true, pace);
+      } else {
+        await (this.rawBridge as any).callEvenApp('imuControl', { isOpen: true, reportFrq: pace });
+      }
     } catch { /* IMU might not be supported */ }
   }
 
   async imuDisable(): Promise<void> {
     if (!this.rawBridge) return;
     try {
-      await (this.rawBridge as any).callEvenApp('imuControl', { isOpen: false });
+      if (typeof this.rawBridge.imuControl === 'function') {
+        await this.rawBridge.imuControl(false);
+      } else {
+        await (this.rawBridge as any).callEvenApp('imuControl', { isOpen: false });
+      }
     } catch { /* IMU might not be supported */ }
   }
 

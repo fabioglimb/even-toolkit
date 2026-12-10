@@ -11,9 +11,9 @@
  *   (no prefix) assistant text
  */
 
-import type { DisplayData, DisplayLine } from './types';
-import { line, glassHeader, GLASSES_TEXT_MAX_CHARS } from './types';
-import { applyScrollIndicators } from './text-utils';
+import type { DisplayData, DisplayLine } from './types.js';
+import { line, glassHeader, GLASSES_TEXT_MAX_CHARS } from './types.js';
+import { applyScrollIndicators } from './text-utils.js';
 
 export interface ChatLine {
   type: 'prompt' | 'text' | 'tool' | 'thinking-collapsed' | 'thinking-expanded' | 'thinking-body' | 'error' | 'system';

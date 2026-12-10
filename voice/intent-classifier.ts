@@ -1,4 +1,4 @@
-import type { VoiceRoute, VoiceAction, VoiceIntent } from './types'
+import type { VoiceRoute, VoiceAction, VoiceIntent } from './types.js'
 
 const NAV_PREFIXES = [
   'go to', 'open', 'navigate to', 'switch to', 'take me to',

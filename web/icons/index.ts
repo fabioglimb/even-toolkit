@@ -18,7 +18,7 @@ export function registerIcons(icons: Record<string, IconComponent>) {
 
 /** Register all built-in Even Realities pixel-art icons. */
 export async function registerAllIcons() {
-  const { allIcons } = await import('./svg-icons');
+  const { allIcons } = await import('./svg-icons.js');
   registerIcons(allIcons);
 }
 

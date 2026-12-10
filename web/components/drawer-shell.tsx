@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
-import { SideDrawer, DrawerTrigger, DrawerHeaderContext } from './side-drawer';
-import type { SideDrawerItem, DrawerHeaderConfig } from './side-drawer';
-import { NavHeader } from './nav-header';
-import { Button } from './button';
+import { SideDrawer, DrawerTrigger, DrawerHeaderContext } from './side-drawer.js';
+import type { SideDrawerItem, DrawerHeaderConfig } from './side-drawer.js';
+import { NavHeader } from './nav-header.js';
+import { Button } from './button.js';
 
 interface DrawerShellProps {
   items: SideDrawerItem[];

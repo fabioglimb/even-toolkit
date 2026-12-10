@@ -1,5 +1,5 @@
-import type { EntityResolver, EntityCandidate } from './types'
-import { stringSimilarity } from './intent-classifier'
+import type { EntityResolver, EntityCandidate } from './types.js'
+import { stringSimilarity } from './intent-classifier.js'
 
 interface ListResolverOptions<T> {
   entityType: string

@@ -1,6 +1,6 @@
-import type { VoiceAction, EntityResolver, TextParamConfig } from './types'
-import { isEntityResolver } from './types'
-import { stringSimilarity } from './intent-classifier'
+import type { VoiceAction, EntityResolver, TextParamConfig } from './types.js'
+import { isEntityResolver } from './types.js'
+import { stringSimilarity } from './intent-classifier.js'
 
 /**
  * Extract and resolve parameters from spoken text for a VoiceAction.

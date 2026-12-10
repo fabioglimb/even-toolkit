@@ -1,4 +1,4 @@
-import { float32ToWav } from './pcm-utils';
+import { float32ToWav } from './pcm-utils.js';
 
 /** Audio accumulator — collects Float32 chunks and exports as WAV */
 export function createAudioBuffer(config?: { maxSeconds?: number; sampleRate?: number }) {
