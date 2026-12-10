@@ -10,9 +10,12 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
 import { DISPLAY_W, DISPLAY_H, CHART_TEXT, CHART_SCROLL, IMAGE_TILES, SPLIT_HEADER, SPLIT_LEFT, SPLIT_RIGHT } from './layout.js';
-import type { PageMode, SplitLayout } from './types.js';
+import type { PageMode, SplitLayout, StackBlock } from './types.js';
 import { notifyTextUpdate } from './gestures.js';
 import { type GlassMenuItem, toMenuObject } from './menu.js';
+
+/** Text blocks per stack page (plus the input overlay). */
+const MAX_STACK_BLOCKS = 6;
 
 function noBorder(el: GlassesTextElement): GlassesTextElement {
   return el.setBorder(b => b.setWidth(0).setColor('0').setRadius(0));
@@ -28,6 +31,7 @@ export class EvenHubBridge {
   /** Raw EvenHub SDK bridge — exposed for STT audio control */
   rawBridge: EvenAppBridge | null = null;
   private _currentMode: PageMode | null = null;
+  private lastStackKey = '';
   private _pageReady = false;
 
   // ── SDK-managed pages ──
@@ -299,6 +303,91 @@ export class EvenHubBridge {
     this._currentMode = 'split';
   }
 
+  // ── Stack page (full-width blocks top to bottom, per-block brightness) ──
+
+  private resolveStack(blocks: StackBlock[]): { blocks: StackBlock[]; heights: number[]; key: string } {
+    const list = blocks.slice(0, MAX_STACK_BLOCKS);
+    if (blocks.length > MAX_STACK_BLOCKS) {
+      console.warn(`[EvenHubBridge] stack page: ${blocks.length} blocks, only the first ${MAX_STACK_BLOCKS} are shown.`);
+    }
+    const heights: number[] = [];
+    let used = 0;
+    list.forEach((b, i) => {
+      const last = i === list.length - 1;
+      const natural = b.height ?? b.text.split('\n').length * 27 + 4;
+      const h = last ? Math.max(28, DISPLAY_H - used) : Math.max(28, Math.min(natural, DISPLAY_H - used - 28 * (list.length - 1 - i)));
+      heights.push(h);
+      used += h;
+    });
+    const key = list.map((b, i) => `${heights[i]}:${b.brightness ?? '-'}`).join('|');
+    return { blocks: list, heights, key };
+  }
+
+  /**
+   * Show a page of full-width text blocks stacked top to bottom. Each block is
+   * its own container, so it can have its own brightness (dim status lines,
+   * bright main data). An invisible full-screen container captures input.
+   */
+  async showStackPage(blocks: StackBlock[]): Promise<void> {
+    if (!this._pageReady) return;
+    const resolved = this.resolveStack(blocks);
+
+    if (this.rawBridge) {
+      await this.sdk.renderPage(this.chartDummyPage);
+      const textObjects: TextContainerProperty[] = [
+        new TextContainerProperty({
+          containerID: 1, containerName: 'overlay',
+          xPosition: 0, yPosition: 0, width: DISPLAY_W, height: DISPLAY_H,
+          borderWidth: 0, borderColor: 0, paddingLength: 0,
+          content: '', isEventCapture: 1,
+        }),
+      ];
+      let y = 0;
+      resolved.blocks.forEach((b, i) => {
+        textObjects.push(TextContainerProperty.fromJson({
+          containerID: 6 + i, containerName: `stack-${i}`,
+          xPosition: 0, yPosition: y, width: DISPLAY_W, height: resolved.heights[i],
+          borderWidth: 0, borderColor: 0, paddingLength: 0,
+          content: b.text, isEventCapture: 0,
+          ...(b.brightness !== undefined ? { textColor: b.brightness } : {}),
+        }));
+        y += resolved.heights[i]!;
+      });
+      await this.rawRebuild(
+        new RebuildPageContainer({ containerTotalNum: textObjects.length, textObject: textObjects, imageObject: [] }),
+      );
+      this.lastStackKey = resolved.key;
+      this._currentMode = 'stack';
+      return;
+    }
+
+    // No raw bridge (very old SDK): one text page, no brightness.
+    await this.showTextPage(resolved.blocks.map((b) => b.text).join('\n'));
+    this._currentMode = 'stack';
+  }
+
+  async updateStackPage(blocks: StackBlock[]): Promise<void> {
+    if (!this._pageReady) return;
+    if (!this.rawBridge) {
+      await this.updateText(blocks.slice(0, MAX_STACK_BLOCKS).map((b) => b.text).join('\n'));
+      return;
+    }
+    const resolved = this.resolveStack(blocks);
+    if (this._currentMode !== 'stack' || this.lastStackKey !== resolved.key || this.rawMenuStale()) {
+      await this.showStackPage(blocks);
+      return;
+    }
+    notifyTextUpdate();
+    await Promise.all(resolved.blocks.map((b, i) =>
+      this.rawBridge!.textContainerUpgrade(
+        new TextContainerUpgrade({
+          containerID: 6 + i, containerName: `stack-${i}`,
+          contentOffset: 0, contentLength: 2000, content: b.text,
+        }),
+      ),
+    ));
+  }
+
   async updateSplitPage(header: string, leftOrPanes: string | string[], rightOrLayout?: string | SplitLayout, layout?: SplitLayout): Promise<void> {
     if (!this._pageReady) return;
 
@@ -535,7 +624,7 @@ export class EvenHubBridge {
 
   private isRawMode(): boolean {
     const mode = this._currentMode;
-    return !!this.rawBridge && !!this.lastRawPage && (mode === 'main' || mode === 'chart' || mode === 'split');
+    return !!this.rawBridge && !!this.lastRawPage && (mode === 'main' || mode === 'chart' || mode === 'split' || mode === 'stack');
   }
 
   /** True when a raw page is on screen with an outdated contextual menu. */
