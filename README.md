@@ -285,7 +285,7 @@ Provider-agnostic speech-to-text module for voice input in G2 glasses apps.
 
 | Provider | Type | Streaming | Requires |
 |----------|------|-----------|----------|
-| `soniox` | Cloud (Soniox) | Yes (real-time) | API key |
+| `soniox` | Cloud (Soniox, model `stt-rt-v6`) | Yes (real-time) | API key |
 
 ### Quick Start
 
@@ -322,6 +322,10 @@ useSTT({
   continuous: false,         // Don't auto-stop on silence
 })
 ```
+
+### Soniox keys
+
+The key is sent with the WebSocket connection (protocols list), as Soniox requires from 15 January 2027. Soniox advises against shipping a long-lived key inside a browser or phone app: in production, have your backend mint a temporary key (`snx_temp_…`) and pass that as `apiKey`. Old `temp:` keys only work until 15 January 2027.
 
 ### Audio Sources
 
