@@ -107,7 +107,7 @@ export interface UseGlassesConfig<S> {
   /** Page mode per screen — return 'text', 'columns', 'split', or 'main'. Default: 'text' */
   getPageMode?: (screen: string) => 'text' | 'columns' | 'split' | 'stack' | 'main' | 'home';
   /**
-   * When true (default), a double click on a home/root glasses screen
+   * When true (default), a double click on a home/root glasses screen ('main' or 'stack' page)
    * opens the native Even Hub shutdown container instead of routing GO_BACK
    * through app-specific screen handlers.
    */
@@ -329,7 +329,9 @@ export function useGlasses<S>(config: UseGlassesConfig<S>): void {
     if (configRef.current.shutdownOnHomeBack === false) return false;
 
     const nav = navRef.current;
-    if (resolvePageMode(configRef.current, nav.screen) !== 'main') return false;
+    // The home screen is a 'main' page, or a 'stack' page since 1.8.0.
+    const mode = resolvePageMode(configRef.current, nav.screen);
+    if (mode !== 'main' && mode !== 'stack') return false;
 
     const hub = hubRef.current;
     if (!hub) return false;
