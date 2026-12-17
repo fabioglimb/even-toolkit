@@ -9,7 +9,7 @@
  * @typeParam C  Context type for side effects (navigate, actions, etc.)
  */
 
-import type { DisplayData, GlassNavState, GlassAction } from './types';
+import type { DisplayData, GlassNavState, GlassAction } from './types.js';
 
 export interface GlassScreen<S, C> {
   /** Render the display for this screen */

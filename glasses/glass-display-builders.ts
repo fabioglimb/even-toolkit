@@ -3,11 +3,11 @@
  * Builds common screen layouts: scrollable lists, scrollable content with headers.
  */
 
-import type { DisplayLine, DisplayData, SplitData } from './types';
-import { GLASSES_TEXT_MAX_CHARS, GLASSES_TEXT_PREFIX, line, glassHeader, renderTextPageLines } from './types';
-import { applyScrollIndicators, SCROLL_DOWN, SCROLL_UP, truncate } from './text-utils';
-import { DISPLAY_W } from './layout';
-import { wordWrap } from './paginate-text';
+import type { DisplayLine, DisplayData, SplitData } from './types.js';
+import { GLASSES_TEXT_MAX_CHARS, GLASSES_TEXT_PREFIX, line, glassHeader, renderTextPageLines } from './types.js';
+import { applyScrollIndicators, SCROLL_DOWN, SCROLL_UP, truncate } from './text-utils.js';
+import { DISPLAY_W } from './layout.js';
+import { wordWrap } from './paginate-text.js';
 
 /** G2 display fits 10 lines of text */
 export const G2_TEXT_LINES = 10;

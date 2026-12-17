@@ -6,6 +6,10 @@ export const DISPLAY_H = 288;
 // Default tile size (used by all existing apps)
 export const G2_IMAGE_MAX_W = 200;
 export const G2_IMAGE_MAX_H = 100;
+/** Per-container image limits accepted by SDK 0.0.16 (20–288 × 20–144 px). Tiles above keep 200×100 for compatibility. */
+export const G2_IMAGE_CONTAINER_MAX_W = 288;
+export const G2_IMAGE_CONTAINER_MAX_H = 144;
+export const G2_IMAGE_CONTAINER_MIN = 20;
 
 // SDK 0.0.9 max image bounds (for apps that want larger tiles)
 export const G2_IMAGE_LIMIT_W = 288;

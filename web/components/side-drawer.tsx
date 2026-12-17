@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 /* ── Types ── */
 

@@ -1,8 +1,8 @@
-import type { VoiceLayerConfig, VoiceLayerState, VoiceIntent, ActionContext, AlwaysOnConfig } from './types'
-import type { AudioSource } from '../stt/types'
-import { classifyLocally } from './intent-classifier'
-import { VoiceNavRouter } from './voice-router'
-import { extractActionParams } from './action-params'
+import type { VoiceLayerConfig, VoiceLayerState, VoiceIntent, ActionContext, AlwaysOnConfig } from './types.js'
+import type { AudioSource } from '../stt/types.js'
+import { classifyLocally } from './intent-classifier.js'
+import { VoiceNavRouter } from './voice-router.js'
+import { extractActionParams } from './action-params.js'
 
 const VOICE_FINAL_SILENCE_MS = 2000
 
@@ -136,7 +136,7 @@ export class VoiceLayer {
     this.setState('listening')
 
     try {
-      const { STTEngine } = await import('../stt/engine')
+      const { STTEngine } = await import('../stt/engine.js')
 
       const useGlassBridge = this.config.stt.source === 'glass-bridge'
         || (!this.config.stt.source && !!(globalThis as Record<string, unknown>).__evenBridge)
@@ -187,7 +187,7 @@ export class VoiceLayer {
         ? this.config.alwaysOn
         : {}
 
-      const { createVAD } = await import('../stt/audio/vad')
+      const { createVAD } = await import('../stt/audio/vad.js')
       this.alwaysOnVad = createVAD({
         silenceThresholdMs: aoConfig.silenceMs ?? VOICE_FINAL_SILENCE_MS,
         speechThresholdDb: aoConfig.thresholdDb ?? -26,
@@ -197,10 +197,10 @@ export class VoiceLayer {
         || (!this.config.stt.source && !!(globalThis as Record<string, unknown>).__evenBridge)
 
       if (useGlassBridge) {
-        const { GlassBridgeSource } = await import('../stt/sources/glass-bridge')
+        const { GlassBridgeSource } = await import('../stt/sources/glass-bridge.js')
         this.alwaysOnSource = new GlassBridgeSource()
       } else {
-        const { MicrophoneSource } = await import('../stt/sources/microphone')
+        const { MicrophoneSource } = await import('../stt/sources/microphone.js')
         this.alwaysOnSource = new MicrophoneSource()
       }
 
@@ -242,7 +242,7 @@ export class VoiceLayer {
     this.setState('listening')
 
     try {
-      const { STTEngine } = await import('../stt/engine')
+      const { STTEngine } = await import('../stt/engine.js')
 
       const engine = new STTEngine({
         provider: this.config.stt.provider,

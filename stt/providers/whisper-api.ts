@@ -5,9 +5,9 @@ import type {
   STTState,
   STTTranscript,
   STTError,
-} from '../types';
-import { float32ToWav } from '../audio/pcm-utils';
-import { sttLog } from '../debug';
+} from '../types.js';
+import { float32ToWav } from '../audio/pcm-utils.js';
+import { sttLog } from '../debug.js';
 
 const WHISPER_API_URL = 'https://api.openai.com/v1/audio/transcriptions';
 

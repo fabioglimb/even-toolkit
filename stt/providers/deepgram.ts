@@ -5,9 +5,9 @@ import type {
   STTState,
   STTTranscript,
   STTError,
-} from '../types';
-import { float32ToPcm16 } from '../audio/pcm-utils';
-import { sttLog } from '../debug';
+} from '../types.js';
+import { float32ToPcm16 } from '../audio/pcm-utils.js';
+import { sttLog } from '../debug.js';
 
 interface DeepgramResult {
   channel?: {

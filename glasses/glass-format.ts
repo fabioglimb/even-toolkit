@@ -4,7 +4,7 @@
  * Inspired by tesla-even-g2 formatting patterns.
  */
 
-import { GLASSES_TEXT_MAX_CHARS } from './types';
+import { GLASSES_TEXT_MAX_CHARS } from './types.js';
 
 /** Middle dot · field separator */
 export const SEP = '\u00B7';

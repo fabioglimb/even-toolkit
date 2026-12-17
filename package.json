@@ -1,6 +1,6 @@
 {
   "name": "even-toolkit",
-  "version": "1.7.8",
+  "version": "1.8.0",
   "bin": {
     "even-toolkit": "bin/create.js"
   },
@@ -133,6 +133,10 @@
       "types": "./dist/glasses/glass-canvas.d.ts",
       "import": "./dist/glasses/glass-canvas.js"
     },
+    "./glass-charts": {
+      "types": "./dist/glasses/glass-charts.d.ts",
+      "import": "./dist/glasses/glass-charts.js"
+    },
     "./device": {
       "types": "./dist/glasses/device.d.ts",
       "import": "./dist/glasses/device.js"
@@ -144,6 +148,10 @@
     "./useDeviceInfo": {
       "types": "./dist/glasses/useDeviceInfo.d.ts",
       "import": "./dist/glasses/useDeviceInfo.js"
+    },
+    "./menu": {
+      "types": "./dist/glasses/menu.d.ts",
+      "import": "./dist/glasses/menu.js"
     },
     "./web": {
       "types": "./dist/web/index.d.ts",
@@ -400,6 +408,18 @@
     "./stt/providers/deepgram": {
       "types": "./dist/stt/providers/deepgram.d.ts",
       "import": "./dist/stt/providers/deepgram.js"
+    },
+    "./dynamic-display": {
+      "types": "./dist/dynamic-display/index.d.ts",
+      "import": "./dist/dynamic-display/index.js"
+    },
+    "./widget": {
+      "types": "./dist/widget/index.d.ts",
+      "import": "./dist/widget/index.js"
+    },
+    "./widget/notify": {
+      "types": "./dist/widget/notify.d.ts",
+      "import": "./dist/widget/notify.js"
     }
   },
   "files": [
@@ -409,6 +429,8 @@
     "glasses",
     "stt",
     "voice",
+    "widget",
+    "dynamic-display",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -443,7 +465,7 @@
     }
   },
   "devDependencies": {
-    "@evenrealities/even_hub_sdk": "^0.0.11",
+    "@evenrealities/even_hub_sdk": "^0.0.16",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.2.3",
     "class-variance-authority": "^0.7.1",
@@ -476,6 +498,7 @@
   "dependencies": {
     "@evenrealities/pretext": "^0.1.4",
     "react-is": "^19.2.4",
-    "recharts": "^3.8.0"
+    "recharts": "^3.8.0",
+    "upng-js": "^2.1.0"
   }
 }

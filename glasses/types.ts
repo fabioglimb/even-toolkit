@@ -79,6 +79,25 @@ export interface SplitData {
   layout?: SplitLayout;
 }
 
+// ── Stack layout (vertical blocks, each with its own text brightness) ──
+
+export interface StackBlock {
+  /** Block text (rendered as-is, use renderTextPageLines for DisplayLine[]). */
+  text: string;
+  /** Height in pixels. Defaults to the line count x 27 + 4 (no padding); the last block takes the rest of the screen. */
+  height?: number;
+  /**
+   * Text brightness 0–4 (SDK 0.0.14+, Even App 2.2.9+; older apps ignore it).
+   * 4 is the device default. Use it to dim status lines and keep the main data bright.
+   */
+  brightness?: 0 | 1 | 2 | 3 | 4;
+}
+
+export interface StackData {
+  /** 1 to 6 full-width blocks, top to bottom. */
+  blocks: StackBlock[];
+}
+
 // ── Image tile types (for chart/image pages) ──
 
 export interface ImageTileData {
@@ -94,7 +113,9 @@ export type PageMode =
   | 'text'      // single full-screen text container (settings, simple screens)
   | 'columns'   // multiple side-by-side text containers (watchlist, tables)
   | 'split'     // fixed top header + two bottom panes
+  | 'stack'     // full-width blocks top to bottom, each with its own brightness
   | 'main'      // image tile + text + empty overlay (main content page)
+  | 'home'      // @deprecated pre-1.8 name of 'main'; never set by the toolkit
   | 'chart';    // 3 image tiles + text (chart detail)
 
 // ── Launch source ──
@@ -117,7 +138,7 @@ export type GlassAction =
   | { type: 'HIGHLIGHT_MOVE'; direction: 'up' | 'down' }
   | { type: 'SELECT_HIGHLIGHTED' }
   | { type: 'GO_BACK' }
-  | { type: 'VOICE_COMMAND'; transcript: string; intent: import('../voice/types').VoiceIntent };
+  | { type: 'VOICE_COMMAND'; transcript: string; intent: import('../voice/types.js').VoiceIntent };
 
 export interface GlassNavState {
   highlightedIndex: number;

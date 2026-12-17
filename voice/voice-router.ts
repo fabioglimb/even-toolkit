@@ -1,5 +1,5 @@
-import type { VoiceNavConfig, VoiceIntent, EntityCandidate } from './types'
-import { stringSimilarity } from './intent-classifier'
+import type { VoiceNavConfig, VoiceIntent, EntityCandidate } from './types.js'
+import { stringSimilarity } from './intent-classifier.js'
 
 export class VoiceNavRouter {
   private config: VoiceNavConfig

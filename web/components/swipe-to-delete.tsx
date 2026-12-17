@@ -1,8 +1,8 @@
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 import { useRef, useState, useCallback } from 'react';
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
-import { IcTrash } from '../icons/svg-icons';
-import { Loading } from './loading';
+import { IcTrash } from '../icons/svg-icons.js';
+import { Loading } from './loading.js';
 
 interface SwipeToDeleteProps {
   children: ReactNode;

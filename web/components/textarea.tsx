@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   /** Invalid state. `true` shows a red ring; a string also renders the message below. */

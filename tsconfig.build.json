@@ -1,9 +1,13 @@
 {
   "compilerOptions": {
     "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
@@ -20,7 +24,9 @@
     "web/**/*.ts",
     "web/**/*.tsx",
     "stt/**/*.ts",
-    "voice/**/*.ts"
+    "voice/**/*.ts",
+    "widget/**/*.ts",
+    "dynamic-display/**/*.ts"
   ],
   "exclude": [
     "node_modules",

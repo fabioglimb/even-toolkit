@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import type { UseSTTConfig, UseSTTReturn, STTState, STTError } from '../types';
-import { STTEngine } from '../engine';
-import { sttLog } from '../debug';
+import type { UseSTTConfig, UseSTTReturn, STTState, STTError } from '../types.js';
+import { STTEngine } from '../engine.js';
+import { sttLog } from '../debug.js';
 
 export function useSTT(config: UseSTTConfig = {}): UseSTTReturn {
   const [transcript, setTranscript] = useState('');

@@ -1,8 +1,8 @@
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 import { useRef, useState, useCallback } from 'react';
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react';
-import { IcEditTrash } from '../icons/svg-icons';
-import { Loading } from './loading';
+import { IcEditTrash } from '../icons/svg-icons.js';
+import { Loading } from './loading.js';
 
 interface ListItemProps {
   title: string;

@@ -1,7 +1,7 @@
 import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { OsEventTypeList } from '@evenrealities/even_hub_sdk';
-import type { GlassAction } from './types';
-import { tryConsumeTap, shouldIgnoreScroll } from './gestures';
+import type { GlassAction } from './types.js';
+import { tryConsumeTap, shouldIgnoreScroll } from './gestures.js';
 
 export function mapGlassEvent(event: EvenHubEvent): GlassAction | null {
   if (!event) return null;

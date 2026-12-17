@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../utils/cn';
+import { cn } from '../utils/cn.js';
 import type { ReactNode } from 'react';
 
 const toastVariants = cva(

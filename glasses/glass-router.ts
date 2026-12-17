@@ -3,7 +3,7 @@
  * Maps React Router URL paths to glasses screen names.
  */
 
-import type { SplashHandle } from './splash';
+import type { SplashHandle } from './splash.js';
 
 export interface ScreenPattern {
   pattern: RegExp | string;

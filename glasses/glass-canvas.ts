@@ -12,9 +12,9 @@ import {
   ImageRawDataUpdate,
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
-import { DISPLAY_W, DISPLAY_H } from './layout';
-import { notifyTextUpdate } from './gestures';
-import { encodeTilesBatch } from './png-utils';
+import { DISPLAY_W, DISPLAY_H } from './layout.js';
+import { notifyTextUpdate } from './gestures.js';
+import { encodeTilesBatch } from './png-utils.js';
 
 // ── Slot types ──
 

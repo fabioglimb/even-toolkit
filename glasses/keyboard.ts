@@ -1,4 +1,4 @@
-import type { GlassAction } from './types';
+import type { GlassAction } from './types.js';
 
 export function bindKeyboard(dispatch: (action: GlassAction) => void): () => void {
   function isInteractive(el: HTMLElement): boolean {

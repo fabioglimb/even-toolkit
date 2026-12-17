@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { DeviceInfo, DeviceStatus, UserInfo } from '@evenrealities/even_hub_sdk';
-import { getDeviceInfo, onDeviceStatusChanged, getUserInfo } from './device';
+import { getDeviceInfo, onDeviceStatusChanged, getUserInfo } from './device.js';
 
 export type { DeviceInfo, DeviceStatus, UserInfo };
 

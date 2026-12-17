@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { cn } from '../utils/cn';
-import { IcEditUploadToCloud } from '../icons/svg-icons';
+import { cn } from '../utils/cn.js';
+import { IcEditUploadToCloud } from '../icons/svg-icons.js';
 
 interface FileUploadProps {
   onFiles: (files: File[]) => void;
