@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (not part of 1.8.0)
+
+### Added
+
+- `even-toolkit/pass` (preview, staging only): typed client for the shared paid pass on even-proxy (`/pass/*`). Checkout bound to the device with a PKCE S256 verifier kept in bridge local storage, claim by polling with backoff (no dependency on Stripe returning into the webview) or on return for web apps, link by email code, status, Customer Portal, logout. The device token stays in local storage and travels only in the `Authorization` header. Disabled unless `baseUrl` is given.
+- `even-toolkit/pass/react`: `usePass` hook and `PassPanel` (built only from `even-toolkit/web` components and design tokens).
+- `npm test`: builds, then runs `node --test test/*.test.mjs`.
+
 ## 1.8.0
 
 Released: unreleased

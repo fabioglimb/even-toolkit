@@ -409,6 +409,14 @@
       "types": "./dist/stt/providers/deepgram.d.ts",
       "import": "./dist/stt/providers/deepgram.js"
     },
+    "./pass": {
+      "types": "./dist/pass/index.d.ts",
+      "import": "./dist/pass/index.js"
+    },
+    "./pass/react": {
+      "types": "./dist/pass/react.d.ts",
+      "import": "./dist/pass/react.js"
+    },
     "./dynamic-display": {
       "types": "./dist/dynamic-display/index.d.ts",
       "import": "./dist/dynamic-display/index.js"
@@ -431,12 +439,14 @@
     "voice",
     "widget",
     "dynamic-display",
+    "pass",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "test": "tsc -p tsconfig.build.json && node --test test/*.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
