@@ -33,6 +33,7 @@ The Even Hub SDK 0.0.16 release. No breaking changes: built and tested against `
 
 ### Fixed
 
+- Soniox speech-to-text keeps working after Soniox's two cut-offs. The default model is now `stt-rt-v6` (`stt-rt-v5` and its `stt-rt-v4` alias are removed on 2026-12-15; older ids passed as `modelId` are mapped to v6). The API key now travels with the WebSocket connection (`Sec-WebSocket-Protocol: soniox-api-key, <key>`) instead of inside the start message, which Soniox refuses from 2027-01-15. A keepalive is sent during silent pauses so the connection isn't closed as idle after 40 s. Legacy `temp:` keys still use the old path until the cut-off; use `snx_temp_` temporary keys instead.
 - The package now loads in plain Node ESM (SSR, tests, scripts) without a bundler: compiled relative imports carry `.js` extensions (build switched to `moduleResolution: NodeNext`).
 - Create/rebuild results were ignored; rejected pages are now reported through `GlassesSdk.onRenderFailure()` and logged at `warn` level (hidden at the default log level, so browser development stays quiet).
 - `EvenHubBridge.sendImage()` checks the `updateImageRawData` result and reports failures (`imageSizeInvalid`, `imageToGray4Failed`, `sendFailed`, …) through `GlassesSdk.onRenderFailure()`.
